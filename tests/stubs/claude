@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#
+# A fake claude for the tests.
+#   claude auth status   logged in unless STUB_LOGGED_OUT is set
+#   claude auth login    fails
+#   claude               (opened by `trust`) accepts the trust prompt for the
+#                        current folder when STUB_ACCEPT_TRUST is set
+#   claude remote-control  logs its arguments and exits
+
+printf 'claude %s\n' "$*" >> "$STUB_STATE/log"
+case "${1:-}" in
+  auth)
+    case "${2:-}" in
+      status) if [[ -n "${STUB_LOGGED_OUT:-}" ]]; then echo '{"loggedIn": false}'; else echo '{"loggedIn": true}'; fi ;;
+      *) exit 1 ;;
+    esac ;;
+  "")
+    [[ -n "${STUB_ACCEPT_TRUST:-}" ]] || exit 0
+    python3 - "$PWD" "$HOME/.claude.json" <<'PY'
+import json, os, sys
+path, config = sys.argv[1], sys.argv[2]
+data = json.load(open(config)) if os.path.exists(config) else {}
+data.setdefault("projects", {}).setdefault(path, {})["hasTrustDialogAccepted"] = True
+json.dump(data, open(config, "w"))
+PY
+    ;;
+  remote-control) ;;   # the server: only its arguments matter, in the log
+  *) exit 1 ;;
+esac

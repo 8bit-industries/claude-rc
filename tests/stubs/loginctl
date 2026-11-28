@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#
+# A fake loginctl for the tests: lingering is $STUB_LINGER (default no).
+
+printf 'loginctl %s\n' "$*" >> "$STUB_STATE/log"
+case "${1:-}" in
+  show-user) echo "${STUB_LINGER:-no}" ;;
+  enable-linger) ;;
+  *) exit 1 ;;
+esac

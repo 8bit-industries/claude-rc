@@ -17,8 +17,8 @@ for tool in systemctl systemd-escape python3 git claude; do
 done
 
 mkdir -p "$bin" "$units"
-ln -sf "$here/claude-rc" "$bin/claude-rc"
-ln -sf "$here/claude-rc@.service" "$units/claude-rc@.service"
+ln -sf "$here/src/claude-rc" "$bin/claude-rc"
+ln -sf "$here/src/claude-rc@.service" "$units/claude-rc@.service"
 systemctl --user daemon-reload
 
 printf 'linked %s\n' "${bin/#$HOME/\~}/claude-rc" "${units/#$HOME/\~}/claude-rc@.service"

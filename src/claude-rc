@@ -19,8 +19,9 @@
 #
 #   --all  skip the checklist and take every repo the command applies to
 #
-# repo: a folder name or path of a git repo found through the config: one
-# inside a configured folder (up to `depth` levels below / or ~), or listed.
+# repo: the name or path of a folder found through the config: one inside a
+# configured folder (up to `depth` levels below / or ~), or one listed. Git
+# repos get a worktree per session; other folders run sessions in place.
 # Config: ~/.config/claude-rc/config, else config.default next to claude-rc.
 # On startup: at boot with lingering on, otherwise at login.
 
@@ -179,16 +180,17 @@ roots() {
   } | sort -u
 }
 
-# all_repos: every git repo a server can be installed for (cached per run).
+# all_repos: every folder a server can be installed for (cached per run):
+# each non-hidden subfolder of a configured folder, and each listed one.
 REPOS=""
 all_repos() {
   if [[ -z "$REPOS" ]]; then
     local r d
     REPOS=$(
       while IFS= read -r r; do
-        for d in "$r"/*/; do d="${d%/}"; [[ -e "$d/.git" ]] && printf '%s\n' "$d"; done
+        for d in "$r"/*/; do d="${d%/}"; [[ -d "$d" ]] && printf '%s\n' "$d"; done
       done < <(roots)
-      for d in ${EXTRA_REPOS[@]+"${EXTRA_REPOS[@]}"}; do [[ -e "$d/.git" ]] && printf '%s\n' "$d"; done
+      for d in ${EXTRA_REPOS[@]+"${EXTRA_REPOS[@]}"}; do [[ -d "$d" ]] && printf '%s\n' "$d"; done
       true
     )
     REPOS=$(sort -u <<< "$REPOS")
@@ -223,7 +225,6 @@ dir_of() {
   local matches
   if [[ "$1" == */* ]]; then
     local d; d=$(cd "$1" 2>/dev/null && pwd -L) || die "no folder $1"
-    [[ -e "$d/.git" ]] || die "$1 isn't a git repo"
     printf '%s\n' "$d"; return
   fi
   matches=$(named "$1")
@@ -332,15 +333,19 @@ migrate() {
   while IFS= read -r u; do
     inst="${u#claude-rc@}"; inst="${inst%.service}"
     rel=$(systemd-escape --unescape --path "$inst" 2>/dev/null)   # /Developer/...
-    [[ -e "$rel/.git" || ! -e "$HOME$rel/.git" ]] && continue      # already full-path
+    [[ -d "$rel" || ! -d "$HOME$rel" ]] && continue                # already full-path
     dir="$HOME$rel"
     systemctl --user is-enabled --quiet "$u" 2>/dev/null && was_on=1 || was_on=""
     systemctl --user is-active --quiet "$u" && was_up=1 || was_up=""
     systemctl --user disable --now "$u" >/dev/null 2>&1 || true
     systemctl --user reset-failed "$u" 2>/dev/null || true
     is_installed "$dir" || printf '%s\n' "$dir" >> "$STATE"
-    if [[ -n "$was_on" ]]; then systemctl --user enable "$(unit_of "$dir")" >/dev/null 2>&1; fi
-    if [[ -n "$was_up" ]]; then systemctl --user start "$(unit_of "$dir")"; fi
+    if [[ -n "$was_on" ]] && ! systemctl --user enable "$(unit_of "$dir")" >/dev/null 2>&1; then
+      warn "couldn't enable $(unit_of "$dir"): claude-rc enable $(label "$dir")"
+    fi
+    if [[ -n "$was_up" ]] && ! systemctl --user start "$(unit_of "$dir")"; then
+      warn "couldn't start $(unit_of "$dir"): claude-rc start $(label "$dir")"
+    fi
     ok "moved" "$(tilde "$dir") to its full-path unit"
   done < <(
     { for u in "$WANTS"/claude-rc@*.service; do [[ -e "$u" || -L "$u" ]] && printf '%s\n' "${u##*/}"; done
@@ -590,7 +595,7 @@ cmd_status() {
   startup=$(startup_label)
   if (( $# )); then dirs=$(for r in "$@"; do dir_of "$r"; done) || exit 1
   else dirs=$( { all_repos; installed; } | sort -u); fi
-  [[ -n "$dirs" ]] || die "no git repos in a configured folder or repo: claude-rc config"
+  [[ -n "$dirs" ]] || die "no folders found through the config: claude-rc config"
   printf '  %s%-16s %-12s %-8s %-9s %s%s\n' "$DIM" "REPO" "INSTALLED" "RUNNING" "$startup" "PATH" "$RESET"
   while IFS= read -r d; do
     printf '  %s ' "$(cell 16 "${d##*/}")"

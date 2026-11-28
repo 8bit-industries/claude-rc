@@ -6,8 +6,9 @@ Not affiliated with Anthropic.
 
 The Claude mobile app and claude.ai/code can only start a new session on your
 machine in a folder where `claude remote-control` is running. `claude-rc`
-runs one server per repository as a systemd user service, so every repository
-you pick shows up there, and each session gets its own git worktree.
+runs one server per folder as a systemd user service, so every folder you
+pick shows up there. In a git repository each session gets its own worktree;
+any other folder runs its sessions in place.
 
 ## Requirements
 
@@ -49,8 +50,8 @@ is none. Lines are `key = value`; `#` starts a comment.
 
 | Key | Meaning |
 |---|---|
-| `folder` | A folder name to look for. Every git repo directly inside a folder with that name gets a server, wherever the folder is. Repeatable |
-| `repo` | A repository to serve wherever it is, such as `~/dotfiles`. Repeatable |
+| `folder` | A folder name to look for. Every folder directly inside a folder with that name can get a server, wherever it is; hidden ones are skipped. Repeatable |
+| `repo` | A folder to serve wherever it is, such as `~/dotfiles`. Repeatable |
 | `depth` | How many levels below `/` and `~` to look for those folders (default 3) |
 
 ```ini
@@ -90,9 +91,10 @@ confirm, `q` to cancel.
 
 ## How it works
 
-- **One unit per repo**: `claude-rc@<path>.service`, named after the repo's
-  full path. It runs `claude remote-control --spawn worktree` in the repo
-  through a login shell, so your usual PATH is there.
+- **One unit per folder**: `claude-rc@<path>.service`, named after the
+  folder's full path. It runs `claude remote-control` there through a login
+  shell, so your usual PATH is there: with `--spawn worktree` in a git
+  repository, `--spawn same-dir` anywhere else.
 - **Session names**: the session each server starts with is named
   `<repo> agent`, or after its path when two repos share a folder name.
 - **Trust**: a background server can't answer Claude's trust prompt, so
@@ -104,6 +106,27 @@ confirm, `q` to cancel.
   installed is kept in `~/.local/state/claude-rc/installed`, because systemd
   forgets a server that's installed but disabled.
 - **Giving up**: a server that fails 5 times in 10 minutes stops retrying.
+
+## Development
+
+```text
+src/claude-rc            the command
+src/claude-rc@.service   the systemd user unit
+src/config.default       the settings used without a user config
+install.sh               links the command and the unit from a checkout
+tests/run.sh             the tests
+tests/stubs/             fake systemctl, loginctl and claude for the tests
+```
+
+```bash
+tests/run.sh
+```
+
+Each test runs `claude-rc` against a throwaway `HOME`, with the fakes in
+`tests/stubs` first on `PATH`, so nothing on the machine is touched: no
+systemd user session and no Claude login needed. `tests/run.sh install` runs
+only the tests whose name contains `install`. CI runs them, shellcheck and a
+gitleaks scan on every pull request.
 
 ## Shell completion
 

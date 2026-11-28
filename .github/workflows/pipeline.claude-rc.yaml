@@ -27,4 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: shellcheck
-        run: shellcheck --severity=warning claude-rc install.sh
+        run: shellcheck --severity=warning src/claude-rc install.sh tests/run.sh tests/stubs/*
+
+  test:
+    name: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Fakes stand in for systemctl, loginctl and claude, so the runner
+      # needs no systemd user session and no Claude login.
+      - name: tests
+        run: tests/run.sh

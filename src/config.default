@@ -6,9 +6,11 @@
 # Lines are `key = value`; `#` starts a comment. `folder` and `repo` may be
 # given more than once.
 
-# Folders to look in, by name. Every git repo directly inside a folder with
-# one of these names gets a server, wherever the folder is: up to `depth`
-# levels below / or ~ (so ~/projects, ~/work/projects, /srv/projects...).
+# Folders to look in, by name. Every folder directly inside a folder with one
+# of these names can get a server, wherever it is: up to `depth` levels below
+# / or ~ (so ~/projects, ~/work/projects, /srv/projects...). Hidden folders
+# are skipped. A git repo gets a worktree per session; any other folder runs
+# its sessions in place.
 folder = projects
 folder = repos
 folder = src
