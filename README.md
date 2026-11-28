@@ -3,3 +3,114 @@
 Run a Claude Code Remote Control server per repository, managed with systemd.
 
 Not affiliated with Anthropic.
+
+The Claude mobile app and claude.ai/code can only start a new session on your
+machine in a folder where `claude remote-control` is running. `claude-rc`
+runs one server per repository as a systemd user service, so every repository
+you pick shows up there, and each session gets its own git worktree.
+
+## Requirements
+
+- Linux with systemd (user services)
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) logged in with a
+  claude.ai account: `claude auth login`
+- bash, git and python3
+
+## Install
+
+```bash
+git clone https://github.com/8bit-industries/claude-rc.git ~/.local/share/claude-rc
+```
+
+```bash
+~/.local/share/claude-rc/install.sh
+```
+
+It links `claude-rc` into `~/.local/bin` and the `claude-rc@.service` unit
+into `~/.config/systemd/user`. Both are links, so `git pull` in the checkout
+updates them.
+
+```bash
+claude-rc config init
+```
+
+```bash
+claude-rc install
+```
+
+`config init` copies [config.default](config.default) to
+`~/.config/claude-rc/config`. Edit it to point at your repositories, then
+`install` shows a checklist of the ones it found.
+
+## Configuration
+
+`~/.config/claude-rc/config`, or [config.default](config.default) when there
+is none. Lines are `key = value`; `#` starts a comment.
+
+| Key | Meaning |
+|---|---|
+| `folder` | A folder name to look for. Every git repo directly inside a folder with that name gets a server, wherever the folder is. Repeatable |
+| `repo` | A repository to serve wherever it is, such as `~/dotfiles`. Repeatable |
+| `depth` | How many levels below `/` and `~` to look for those folders (default 3) |
+
+```ini
+folder = projects
+folder = work
+repo = ~/dotfiles
+depth = 3
+```
+
+The search skips other users' homes, removable and network mounts, and
+caches. `claude-rc config` shows the settings in use.
+
+## Commands
+
+Every command that changes servers takes repo names (folder names, or a path
+when two repos share a name), `--all`, or a checklist of the repos it would
+change. Without a terminal, names or `--all` are required.
+
+| Command | What it does |
+|---|---|
+| `claude-rc status [repo...]` | Each repo: installed, running, started on startup, path |
+| `claude-rc install [repo...]` | Installs servers for repos that have none yet |
+| `claude-rc uninstall [repo...]` | Stops servers and forgets them |
+| `claude-rc trust [repo...]` | Opens `claude` in each repo so you can accept its trust prompt |
+| `claude-rc untrust [repo...]` | Revokes Claude's trust in repos and uninstalls their server |
+| `claude-rc start [repo...]` | Starts installed servers that aren't running |
+| `claude-rc stop [repo...]` | Stops running servers |
+| `claude-rc restart [repo...]` | Restarts servers, for example after `claude auth login` |
+| `claude-rc enable [repo...]` | Starts them on startup, and starts them now |
+| `claude-rc disable [repo...]` | Stops starting them on startup, and stops them now |
+| `claude-rc logs [repo...]` | Follows their logs |
+| `claude-rc config [init]` | Shows the settings in use, or creates your config |
+| `claude-rc completions bash\|zsh` | Prints a shell completion script |
+
+The checklist: ↑/↓ to move, space to tick, `a` for all or none, Enter to
+confirm, `q` to cancel.
+
+## How it works
+
+- **One unit per repo**: `claude-rc@<path>.service`, named after the repo's
+  full path. It runs `claude remote-control --spawn worktree` in the repo
+  through a login shell, so your usual PATH is there.
+- **Session names**: the session each server starts with is named
+  `<repo> agent`, or after its path when two repos share a folder name.
+- **Trust**: a background server can't answer Claude's trust prompt, so
+  `install` only serves trusted repos and offers to open `claude` in the
+  others. `trust` never sets the flag itself.
+- **On startup**: servers start at login, or at boot with lingering on
+  (`loginctl enable-linger`); `install` offers it.
+- **State**: running and on-startup come from systemd. Which repos are
+  installed is kept in `~/.local/state/claude-rc/installed`, because systemd
+  forgets a server that's installed but disabled.
+- **Giving up**: a server that fails 5 times in 10 minutes stops retrying.
+
+## Shell completion
+
+```bash
+source <(claude-rc completions bash)
+```
+
+For zsh, write `claude-rc completions zsh` to a `_claude-rc` file on your
+`$fpath`. Tab completes commands and, per command, only the repos it applies
+to.

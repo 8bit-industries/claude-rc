@@ -1,0 +1,33 @@
+# Claude Code Remote Control server for one repo, so the Claude mobile app and
+# claude.ai/code can start new sessions in it on this machine.
+#
+# The instance is the repo's full path, path-escaped:
+#   systemctl --user enable --now \
+#     "claude-rc@$(systemd-escape --path ~/projects/my-app).service"
+# claude-rc (next to this file) installs and manages them.
+
+[Unit]
+Description=Claude Remote Control (/%I)
+Wants=network-online.target
+After=network-online.target
+# Skip a missing folder, a non-repo, or an empty instance (which would be
+# / itself). -e semantics: a git worktree's .git is a file.
+ConditionPathExists=/%I/.git
+# A server that keeps failing (logged out, say) gives up after 5 tries in
+# 10 minutes instead of restarting every 30s forever.
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+WorkingDirectory=/%I
+# A login shell picks up the PATH from .profile/path.bash (nvm, pnpm, dotnet
+# tools); the user manager's own PATH has none of them. The pre-created
+# session is named "<repo> agent" (claude-rc sets CLAUDE_RC_NAME in a drop-in,
+# with the path for repos that share a folder name), and each on-demand
+# session gets its own worktree.
+ExecStart=/bin/bash -lc 'exec claude remote-control --name "$${CLAUDE_RC_NAME:-$${PWD##*/} agent}" --spawn worktree'
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target
