@@ -107,6 +107,7 @@ test_config_is_parsed() {
   config "folder = crc-a   # a comment" "folder=crc-b" "repo = ~/elsewhere/tool" "depth = 2"
   rc config
   has "crc-a crc-b"
+  # shellcheck disable=SC2088  # the literal ~ that `config` prints
   has "~/elsewhere/tool"
   has "depth   2"
 }
