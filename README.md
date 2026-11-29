@@ -183,14 +183,26 @@ folders it applies to.
 
 ## 🧪 Development
 
+The tests are written for [bats-core](https://github.com/bats-core/bats-core).
+Install the release the pipeline uses, then run them:
+
+```bash
+tests/install-bats.sh ~/.local
+```
+
 ```bash
 tests/run.sh
 ```
 
 Each test runs claude-rc against a temporary home folder, with stand-ins for
 systemd and Claude Code, so nothing on your machine changes and no systemd
-user session or Claude sign-in is needed. `tests/run.sh install` runs only the
-tests whose name contains `install`.
+user session or Claude sign-in is needed. `tests/run.sh tests/install.bats`
+runs one file, and `tests/run.sh --filter trust tests` runs only the tests
+whose name contains `trust`.
+
+> ℹ️ `tests/install-bats.sh` installs into `~/.local/bin`, which must be on
+> your `PATH`. With another version of bats, `tests/run.sh` warns and runs
+> the tests anyway.
 
 Every pull request runs these tests, lints the workflows and shell scripts,
 and scans for secrets and insecure code. The linter's settings are in

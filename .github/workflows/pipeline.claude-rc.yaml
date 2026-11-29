@@ -42,9 +42,9 @@ jobs:
     if: needs.detect-changes.outputs.detected == 'true'
     uses: ./.github/workflows/job.lint.yaml
 
-  # claude-rc's own tests: no template fits, so the job is here. Fakes stand
-  # in for systemctl, loginctl and claude, so the runner needs no systemd user
-  # session and no Claude login.
+  # claude-rc's own tests (tests/run.sh): the *.bats in tests/. No template
+  # fits, so the job is here. Fakes stand in for systemctl, loginctl and
+  # claude, so the runner needs no systemd user session and no Claude login.
   test:
     name: test / scripts
     needs: [detect-changes]
@@ -54,7 +54,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: tests
+      # bats-core, the framework the tests are written in. It publishes no
+      # release asset to checksum, so the pin is a version and the commit of
+      # its tag, bumped together. tests/install-bats.sh reads these two
+      # lines on a machine, where nothing passes them in: keep their names.
+      - name: Install bats
+        env:
+          BATS_VERSION: 1.14.0
+          BATS_COMMIT: eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
+        run: tests/install-bats.sh ~/.local
+      - name: Run the tests
         run: tests/run.sh
 
   security-gate:
