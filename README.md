@@ -41,7 +41,8 @@ own worktree; in any other folder sessions run in place.
 ## ✅ Requirements
 
 - **Linux with systemd,** with user services.
-- **The Claude Code command-line tool,** `claude`:
+- **The Claude Code command-line tool,**
+  `claude`:
   [install it from code.claude.com](https://code.claude.com/docs/en/setup).
 - **A Claude Pro, Max, Ultra, Team or Enterprise plan.**
   [Remote Control](https://code.claude.com/docs/en/remote-control) is not
