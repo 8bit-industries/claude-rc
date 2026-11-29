@@ -36,6 +36,9 @@ runs:
         # Through the environment rather than interpolated into the script,
         # so the input cannot inject shell.
         PATHS: ${{ inputs.paths }}
+        # Whose token the scan was given, for the heading, never the token
+        # itself: the job's own (the default), another one, or none.
+        TOKEN_GIVEN: ${{ inputs.github-token == '' && 'none' || inputs.github-token == github.token && 'default' || 'given' }}
       run: '"$GITHUB_ACTION_PATH/prepare.sh"'
 
     - name: Install scanner

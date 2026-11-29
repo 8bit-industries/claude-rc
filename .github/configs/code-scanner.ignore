@@ -1,7 +1,7 @@
 # Copy of the 8bit-industries default configuration code-scanner.ignore.
 # Do not edit it here: change the source and copy it again, or
 # replace this file with the repository's own.
-# opengrep 1.33.1 ignore file for `scan / code`, in semgrep's format.
+# opengrep 1.33.1 ignore file for `🛡️ scan / 🐛 code`, in semgrep's format.
 # Docs: https://semgrep.dev/docs/ignoring-files-folders-code
 #
 # The org default, used by any repository without its own

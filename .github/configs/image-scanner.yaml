@@ -1,7 +1,7 @@
 # Copy of the 8bit-industries default configuration image-scanner.yaml.
 # Do not edit it here: change the source and copy it again, or
 # replace this file with the repository's own.
-# grype 0.121.3 configuration for `scan / images`.
+# grype 0.121.3 configuration for `🛡️ scan / 🐳 images`.
 # Docs: https://oss.anchore.com/docs/reference/grype/configuration/
 #
 # The org default, used by any repository without its own

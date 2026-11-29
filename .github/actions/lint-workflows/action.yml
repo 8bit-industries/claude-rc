@@ -6,7 +6,7 @@ description: >-
   expressions and their types, job and step references, runner labels, the
   inputs passed to each local composite action, and the shell of each `run:`
   through shellcheck. A composite action's own steps are not linted; they
-  only call scripts, which `lint / shell` lints. Fails when the paths hold
+  only call scripts, which `🧹 lint / 🐚 shell` lints. Fails when the paths hold
   no workflow.
 
 inputs:
@@ -51,6 +51,7 @@ runs:
       shell: bash
       env:
         ACTIONLINT_VERSION: ${{ steps.prepare.outputs.version }}
+        CONFIG: ${{ steps.prepare.outputs.config }}
       run: '"$GITHUB_ACTION_PATH/lint.sh"'
 
     # Annotations, the result box with a link to the job summary, the log

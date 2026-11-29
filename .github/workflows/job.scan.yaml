@@ -10,61 +10,61 @@ on:
       # line, relative to the checkout. One set per subject, so narrowing or
       # switching off one scan leaves the others whole.
       secrets:
-        description: Run `scan / secrets`.
+        description: Run `🛡️ scan / 🤫 secrets`.
         type: boolean
         default: true
       secrets-paths:
         description: >-
-          Paths whose git history `scan / secrets` scans. Defaults to the
+          Paths whose git history `🛡️ scan / 🤫 secrets` scans. Defaults to the
           whole history.
         type: string
         default: .
 
       workflows:
-        description: Run `scan / workflows`.
+        description: Run `🛡️ scan / 📜 workflows`.
         type: boolean
         default: true
       workflows-paths:
-        description: Directories or files for `scan / workflows`. Defaults to the whole checkout.
+        description: Directories or files for `🛡️ scan / 📜 workflows`. Defaults to the whole checkout.
         type: string
         default: .
 
       dependencies:
-        description: Run `scan / dependencies`.
+        description: Run `🛡️ scan / 🕸️ dependencies`.
         type: boolean
         default: true
       dependencies-paths:
-        description: Directories searched for lockfiles by `scan / dependencies`. Defaults to the whole checkout.
+        description: Directories searched for lockfiles by `🛡️ scan / 🕸️ dependencies`. Defaults to the whole checkout.
         type: string
         default: .
 
       code:
-        description: Run `scan / code`.
+        description: Run `🛡️ scan / 🐛 code`.
         type: boolean
         default: true
       code-paths:
-        description: Directories or files for `scan / code`. Defaults to the whole checkout.
+        description: Directories or files for `🛡️ scan / 🐛 code`. Defaults to the whole checkout.
         type: string
         default: .
       code-languages:
         description: >-
-          Rule packs for `scan / code`, e.g. "terraform bash". Empty (the
+          Rule packs for `🛡️ scan / 🐛 code`, e.g. "terraform bash". Empty (the
           default) detects them from the tracked files under code-paths.
         type: string
         default: ""
 
       iac:
-        description: Run `scan / iac`.
+        description: Run `🛡️ scan / 🏗️ iac`.
         type: boolean
         default: true
       iac-paths:
-        description: Directories or files for `scan / iac`. Defaults to the whole checkout.
+        description: Directories or files for `🛡️ scan / 🏗️ iac`. Defaults to the whole checkout.
         type: string
         default: .
 
-      # `scan / images` scans an artifact, so it takes no paths.
+      # `🛡️ scan / 🐳 images` scans an artifact, so it takes no paths.
       images:
-        description: Run `scan / images`; needs `image-artifact`.
+        description: Run `🛡️ scan / 🐳 images`; needs `image-artifact`.
         type: boolean
         default: false
       image-artifact:
@@ -79,7 +79,7 @@ permissions:
 
 jobs:
   secrets:
-    name: secrets
+    name: 🤫 secrets
     if: inputs.secrets
     runs-on: ubuntu-latest
     steps:
@@ -92,7 +92,7 @@ jobs:
           paths: ${{ inputs.secrets-paths }}
 
   workflows:
-    name: workflows
+    name: 📜 workflows
     if: inputs.workflows
     runs-on: ubuntu-latest
     steps:
@@ -104,7 +104,7 @@ jobs:
           paths: ${{ inputs.workflows-paths }}
 
   dependencies:
-    name: dependencies
+    name: 🕸️ dependencies
     if: inputs.dependencies
     runs-on: ubuntu-latest
     steps:
@@ -116,7 +116,7 @@ jobs:
           paths: ${{ inputs.dependencies-paths }}
 
   code:
-    name: code
+    name: 🐛 code
     if: inputs.code
     runs-on: ubuntu-latest
     steps:
@@ -129,7 +129,7 @@ jobs:
           languages: ${{ inputs.code-languages }}
 
   iac:
-    name: iac
+    name: 🏗️ iac
     if: inputs.iac
     runs-on: ubuntu-latest
     steps:
@@ -143,7 +143,7 @@ jobs:
   # With `images` on and no `image-artifact`, scan-images fails in its
   # first step.
   images:
-    name: images
+    name: 🐳 images
     if: inputs.images
     runs-on: ubuntu-latest
     steps:

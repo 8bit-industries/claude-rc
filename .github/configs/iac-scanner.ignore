@@ -1,7 +1,7 @@
 # Copy of the 8bit-industries default configuration iac-scanner.ignore.
 # Do not edit it here: change the source and copy it again, or
 # replace this file with the repository's own.
-# trivy 0.76.2 configuration for `scan / iac`.
+# trivy 0.76.2 configuration for `🛡️ scan / 🏗️ iac`.
 # Docs: https://trivy.dev/latest/docs/configuration/filtering/#trivyignore
 #
 # The org default, used by any repository without its own

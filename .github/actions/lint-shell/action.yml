@@ -4,8 +4,9 @@ name: Lint shell scripts
 description: >-
   Lint the shell scripts of the checkout with shellcheck: quoting, word
   splitting, ignored failures, non-portable syntax, unset variables. A shell
-  script is a tracked file ending in .sh, .bash, .dash or .ksh, or starting
-  with a sh, bash, dash or ksh shebang. Fails when the paths hold none.
+  script is a tracked file ending in .sh, .bash, .dash, .ksh or .bats, or
+  starting with a sh, bash, dash, ksh or bats shebang. Fails when the paths
+  hold none.
 
 inputs:
   paths:

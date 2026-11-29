@@ -8,27 +8,27 @@ on:
       # Per subject: a boolean named after it that runs it, then what it
       # covers, one path per line, relative to the checkout.
       workflows:
-        description: Run `lint / workflows`.
+        description: Run `🧹 lint / 🧽 workflows`.
         type: boolean
         default: true
       workflows-paths:
         description: >-
           Directories holding workflows, or workflow files, for
-          `lint / workflows`. Defaults to the whole checkout.
+          `🧹 lint / 🧽 workflows`. Defaults to the whole checkout.
         type: string
         default: .
 
       shell:
-        description: Run `lint / shell`.
+        description: Run `🧹 lint / 🐚 shell`.
         type: boolean
         default: true
       shell-paths:
-        description: Directories or files for `lint / shell`. Defaults to the whole checkout.
+        description: Directories or files for `🧹 lint / 🐚 shell`. Defaults to the whole checkout.
         type: string
         default: .
       shell-severity:
         description: >-
-          The lowest shellcheck level `lint / shell` reports and fails on:
+          The lowest shellcheck level `🧹 lint / 🐚 shell` reports and fails on:
           error, warning, info or style.
         type: string
         default: warning
@@ -38,7 +38,7 @@ permissions:
 
 jobs:
   workflows:
-    name: workflows
+    name: 🧽 workflows
     if: inputs.workflows
     runs-on: ubuntu-latest
     steps:
@@ -50,7 +50,7 @@ jobs:
           paths: ${{ inputs.workflows-paths }}
 
   shell:
-    name: shell
+    name: 🐚 shell
     if: inputs.shell
     runs-on: ubuntu-latest
     steps:

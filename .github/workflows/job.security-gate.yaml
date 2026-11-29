@@ -8,7 +8,7 @@ on:
       name:
         description: >-
           The Pipeline's Feature, e.g. bootstrap: the name of the calling job,
-          and so the first half of the check `<feature> / security-gate`.
+          and so the first half of the check `<feature> / 🚧 security-gate`.
         type: string
         required: true
       needs:
@@ -28,7 +28,7 @@ permissions:
 jobs:
   # Its id and name are the template's, and the action's.
   security-gate:
-    name: security-gate
+    name: 🚧 security-gate
     runs-on: ubuntu-latest
     steps:
       # Only for a local action: this repository's own run, and a copy.

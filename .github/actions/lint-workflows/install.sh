@@ -21,18 +21,18 @@ shellcheck_sha256=${SHELLCHECK_SHA256:?}   # sha256 of its release asset
 # own shellcheck is replaced, so actionlint runs the pinned one.
 echo "::group::Install actionlint"
 download="$runner_temp/$(basename "$action_path").download"
-curl -sSfL -o "$download" \
-  "https://github.com/rhysd/actionlint/releases/download/v${actionlint_version}/actionlint_${actionlint_version}_linux_amd64.tar.gz"
-echo "${actionlint_sha256}  ${download}" | sha256sum --check --strict
+"$action_path/../../scripts/download.sh" \
+  "https://github.com/rhysd/actionlint/releases/download/v${actionlint_version}/actionlint_${actionlint_version}_linux_amd64.tar.gz" \
+  "$actionlint_sha256" "$download"
 tar -xzf "$download" -C /usr/local/bin actionlint
 actionlint -version
 echo "::endgroup::"
 
 # In the archive the binary is at shellcheck-v<version>/shellcheck.
 echo "::group::Install shellcheck"
-curl -sSfL -o "$download" \
-  "https://github.com/koalaman/shellcheck/releases/download/v${shellcheck_version}/shellcheck-v${shellcheck_version}.linux.x86_64.tar.gz"
-echo "${shellcheck_sha256}  ${download}" | sha256sum --check --strict
+"$action_path/../../scripts/download.sh" \
+  "https://github.com/koalaman/shellcheck/releases/download/v${shellcheck_version}/shellcheck-v${shellcheck_version}.linux.x86_64.tar.gz" \
+  "$shellcheck_sha256" "$download"
 tar -xzf "$download" -C /usr/local/bin --strip-components=1 "shellcheck-v${shellcheck_version}/shellcheck"
 shellcheck --version
 echo "::endgroup::"

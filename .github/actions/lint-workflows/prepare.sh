@@ -18,6 +18,11 @@ actionlint_sha256=${ACTIONLINT_SHA256:?}   # sha256 of its release asset
 shellcheck_version=${SHELLCHECK_VERSION:?} # pinned shellcheck release, for each run:
 shellcheck_sha256=${SHELLCHECK_SHA256:?}   # sha256 of its release asset
 
+# ── defaults ────────────────────────────────────────────────────────────────
+# What an empty input means: the same as its `default:` in action.yml, which
+# prepare.bats holds it to. A value equal to it is marked in the heading.
+default_paths=.
+
 # ── helpers ─────────────────────────────────────────────────────────────────
 # box and inputs, which draw the heading.
 export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
@@ -32,7 +37,7 @@ while IFS= read -r line; do
   line="${line%"${line##*[![:space:]]}"}"
   if [ -n "$line" ]; then paths+=("$line"); fi
 done <<< "$input_paths"
-if [ "${#paths[@]}" -eq 0 ]; then paths=(.); fi
+if [ "${#paths[@]}" -eq 0 ]; then paths=("$default_paths"); fi
 
 # ── workflows ───────────────────────────────────────────────────────────────
 # The tracked files under the paths that are workflows: a .yml or .yaml in a
@@ -62,25 +67,37 @@ fi
 if [ "$count" -eq 1 ]; then linting="linting 1 workflow"; else linting="linting ${count} workflows"; fi
 
 # ── configs ─────────────────────────────────────────────────────────────────
-# The repository's own .github/configs/workflow-linter.yaml, when it has one
-# (there is no default), and the shellcheckrc lint.sh hands shellcheck.
-config="none, actionlint's defaults"
-if [ -f .github/configs/workflow-linter.yaml ]; then config=.github/configs/workflow-linter.yaml; fi
-shellcheckrc=.github/configs/shell-linter.rc
-if [ ! -f "$shellcheckrc" ]; then shellcheckrc="the org default"; fi
+# The config lint.sh hands actionlint, chosen here once so the heading and
+# the lint agree: the repository's own .github/configs/workflow-linter.yaml;
+# without one, its .github/actionlint.yaml or .yml, which actionlint would
+# read by itself; without either, the org default beside these actions. In
+# a Copy that default is in .github/configs/ too, and a repository's
+# actionlint.yaml still goes before it. Also the shellcheckrc that lint.sh
+# hands to shellcheck.
+config_file="$action_path/../../configs/workflow-linter.yaml"
+config=$(mark_config workflow-linter.yaml)
+if own_config workflow-linter.yaml; then
+  config_file=.github/configs/workflow-linter.yaml
+else
+  for own in .github/actionlint.yml .github/actionlint.yaml; do
+    if [ -f "$own" ]; then config_file=$own; config=$(mark "$own" "(actionlint's own)"); fi
+  done
+fi
+shellcheckrc=$(mark_config shell-linter.rc)
 
 # ── heading ─────────────────────────────────────────────────────────────────
 # The 8bit industries box, the configs under it, and a blank line.
 box "8bit industries" "WORKFLOW LINTER" \
   "actionlint ${actionlint_version} · shellcheck ${shellcheck_version} · ${linting}"
-inputs paths "$(printf '%s\n' "${paths[@]}")"
+inputs paths "$(mark_default "$(printf '%s\n' "${paths[@]}")" "$default_paths")"
 info config "$config" shellcheckrc "$shellcheckrc"
 echo # a blank line closes the heading
 
 # ── outputs ─────────────────────────────────────────────────────────────────
-# For the later steps: the releases to install, and for the report the
-# tool and when the lint started.
+# For the later steps: the releases to install, the config to lint with,
+# and for the report the tool and when the lint started.
 {
+  echo "config=${config_file}"
   echo "version=${actionlint_version}"
   echo "sha256=${actionlint_sha256}"
   echo "shellcheck-version=${shellcheck_version}"

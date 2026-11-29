@@ -16,6 +16,12 @@ input_severity=${SEVERITY?}                # input `severity`: error, warning, i
 shellcheck_version=${SHELLCHECK_VERSION:?} # pinned shellcheck release
 shellcheck_sha256=${SHELLCHECK_SHA256:?}   # sha256 of its release asset
 
+# ── defaults ────────────────────────────────────────────────────────────────
+# What an empty input means: the same as its `default:` in action.yml, which
+# prepare.bats holds it to. A value equal to it is marked in the heading.
+default_paths=.
+default_severity=warning
+
 # ── helpers ─────────────────────────────────────────────────────────────────
 # box and inputs, which draw the heading.
 export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
@@ -27,7 +33,7 @@ export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
 # download.
 case "$input_severity" in
   error|warning|info|style) severity=$input_severity ;;
-  "") severity=warning ;;
+  "") severity=$default_severity ;;
   *) echo "::error::severity must be error, warning, info or style, not '$input_severity'"; exit 2 ;;
 esac
 
@@ -41,7 +47,7 @@ while IFS= read -r line; do
   line="${line%"${line##*[![:space:]]}"}"
   if [ -n "$line" ]; then printf '%s\0' "$line" >> "$paths"; fi
 done <<< "$input_paths"
-if [ ! -s "$paths" ]; then printf '.\0' > "$paths"; fi
+if [ ! -s "$paths" ]; then printf '%s\0' "$default_paths" > "$paths"; fi
 count=$(tr -cd '\0' < "$paths" | wc -c)
 if [ "$(tr -d '\0' < "$paths")" = . ] || [ "$(tr -d '\0' < "$paths")" = ./ ]; then
   linting="linting whole repository"
@@ -52,9 +58,11 @@ else
 fi
 
 # ── heading ─────────────────────────────────────────────────────────────────
-# The 8bit industries box, the inputs under it, and a blank line.
+# The 8bit industries box, the inputs and the configuration under it, and a
+# blank line.
 box "8bit industries" "SHELL LINTER" "shellcheck ${shellcheck_version} · ${linting} · from ${severity}"
-inputs paths "$(tr '\0' '\n' < "$paths")" severity "$severity"
+inputs paths "$(mark_default "$(tr '\0' '\n' < "$paths")" "$default_paths")" severity "$(mark_default "$severity" "$default_severity")"
+info config "$(mark_config shell-linter.rc)"
 echo # a blank line closes the heading
 
 # ── outputs ─────────────────────────────────────────────────────────────────

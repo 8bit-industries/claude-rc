@@ -13,7 +13,7 @@ inputs:
   name:
     description: >-
       The Pipeline's Feature, the first half of its check
-      `<feature> / security-gate`, e.g. bootstrap. Its boxes read `<NAME> GATE`.
+      `<feature> / 🚧 security-gate`, e.g. bootstrap. Its boxes read `<NAME> GATE`.
     required: true
   needs:
     description: >-

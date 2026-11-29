@@ -1,7 +1,7 @@
 # Copy of the 8bit-industries default configuration dependency-scanner.toml.
 # Do not edit it here: change the source and copy it again, or
 # replace this file with the repository's own.
-# osv-scanner 2.7.1 configuration for `scan / dependencies`.
+# osv-scanner 2.7.1 configuration for `🛡️ scan / 🕸️ dependencies`.
 # Docs: https://google.github.io/osv-scanner/configuration/
 #
 # The org default, used by any repository without its own

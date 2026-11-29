@@ -2,11 +2,10 @@
 # lint-workflows: the 'Lint workflows' step of action.yml.
 #
 # Runs actionlint over the workflows Prepare found under the paths, with the
-# repository's own .github/configs/workflow-linter.yaml when it has one.
-# actionlint passes each `run:` through the wrapper shellcheck.sh to the
-# pinned shellcheck that Install put first on the PATH, with the
-# shell-linter.rc lint-shell reads. Its JSON is turned into SARIF for the
-# Report step.
+# config Prepare chose. actionlint passes each `run:` through the wrapper
+# in this directory, shellcheck.sh, to the pinned shellcheck that Install
+# put first on the PATH, with the shell-linter.rc lint-shell reads. Its JSON
+# is turned into SARIF for the Report step.
 set -euo pipefail
 
 # ── parameters ──────────────────────────────────────────────────────────────
@@ -16,16 +15,13 @@ action_path=${GITHUB_ACTION_PATH:?}        # this action's directory
 runner_temp=${RUNNER_TEMP:?}               # the runner's scratch directory
 github_output=${GITHUB_OUTPUT:?}           # file the step's outputs are appended to
 actionlint_version=${ACTIONLINT_VERSION:?} # the installed release, for the SARIF
+config=${CONFIG:?}                         # the config Prepare chose for actionlint
 
 # ── configs ─────────────────────────────────────────────────────────────────
-# The repository's own .github/configs/workflow-linter.yaml (there is no
-# default), and its own .github/configs/shell-linter.rc or, without one, the
-# shared default beside these actions, as lint-shell chooses it.
-config=()
-if [ -f .github/configs/workflow-linter.yaml ]; then
-  config=(-config-file .github/configs/workflow-linter.yaml)
-  echo "Config: .github/configs/workflow-linter.yaml"
-fi
+# actionlint's config as Prepare chose it, and the repository's own
+# .github/configs/shell-linter.rc or, without one, the shared default beside
+# these actions, as lint-shell chooses it.
+echo "Config: $config"
 shellcheckrc=.github/configs/shell-linter.rc
 if [ ! -f "$shellcheckrc" ]; then shellcheckrc="$action_path/../../configs/shell-linter.rc"; fi
 echo "shellcheckrc: $shellcheckrc"
@@ -45,7 +41,7 @@ echo "reports=${reports}" >> "$github_output"
 # and that fails the step with its own message.
 status=0
 mapfile -d '' -t files < "$runner_temp/$(basename "$action_path").files"
-actionlint -format '{{json .}}' -shellcheck "$action_path/shellcheck.sh" "${config[@]}" \
+actionlint -format '{{json .}}' -shellcheck "$action_path/shellcheck.sh" -config-file "$config" \
   -- "${files[@]}" > "$reports/workflows.json" || status=$?
 if [ "$status" -gt 1 ]; then
   cat "$reports/workflows.json"

@@ -33,16 +33,17 @@ echo "reports=${reports}" >> "$github_output"
 
 # ── shell scripts ───────────────────────────────────────────────────────────
 # Tracked files under the paths that are shell scripts: by extension, or by
-# a first line naming sh, bash, dash or ksh, at any path (/bin/bash,
+# a first line naming sh, bash, dash, ksh or bats, at any path (/bin/bash,
 # /usr/local/bin/bash) or through env, with or without its options
-# (env -S bash -e). zsh is left out: shellcheck does not support it.
-shebang='^#![[:space:]]*/([^[:space:]]*/)?(env([[:space:]]+-[^[:space:]]*)*[[:space:]]+)?(sh|bash|dash|ksh)([[:space:]]|$)'
+# (env -S bash -e). Bats tests are bash with a `@test` block, and shellcheck
+# reads them. zsh is left out: shellcheck does not support it.
+shebang='^#![[:space:]]*/([^[:space:]]*/)?(env([[:space:]]+-[^[:space:]]*)*[[:space:]]+)?(sh|bash|dash|ksh|bats)([[:space:]]|$)'
 mapfile -d '' -t tracked < <(git ls-files -z -- "${paths[@]}")
 files=()
 for file in "${tracked[@]}"; do
   [ -f "$file" ] || continue
   case "$file" in
-    *.sh|*.bash|*.dash|*.ksh) files+=("$file"); continue ;;
+    *.sh|*.bash|*.dash|*.ksh|*.bats) files+=("$file"); continue ;;
   esac
   first=$(head -n 1 -- "$file" 2> /dev/null | tr -d '\0' || true)
   if [[ "$first" =~ $shebang ]]; then files+=("$file"); fi
