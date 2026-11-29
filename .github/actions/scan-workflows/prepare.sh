@@ -41,6 +41,30 @@ else
   scanning="scanning ${count} paths"
 fi
 
+# ── files ───────────────────────────────────────────────────────────────────
+# Fails before any download when the paths hold no workflow or action, the
+# same files scan.sh picks: a workflow, an action.yml, or a YAML file named
+# as a path itself. The scan was asked for, so finding nothing means its
+# paths are wrong.
+mapfile -d '' -t targets < "$paths"
+found=0
+while IFS= read -r -d '' file; do
+  named=false
+  for target in "${targets[@]}"; do
+    if [ "$file" = "${target#./}" ]; then named=true; fi
+  done
+  case "$file" in
+    .github/workflows/*.yml | .github/workflows/*.yaml | */.github/workflows/*.yml | */.github/workflows/*.yaml \
+      | action.yml | action.yaml | */action.yml | */action.yaml) found=$((found + 1)) ;;
+    *.yml | *.yaml) if [ "$named" = true ]; then found=$((found + 1)); fi ;;
+  esac
+done < <(git ls-files -z -- "${targets[@]}")
+if [ "$found" -eq 0 ]; then
+  echo "::error::no workflow or action under the paths: $(tr '\0' ' ' < "$paths")"
+  exit 1
+fi
+if [ "$found" -eq 1 ]; then scanning="${scanning} · 1 file"; else scanning="${scanning} · ${found} files"; fi
+
 # ── heading ─────────────────────────────────────────────────────────────────
 # The 8bit industries box, the inputs under it, and a blank line.
 box "8bit industries" "WORKFLOW SCANNER" "zizmor ${zizmor_version} · ${scanning}"

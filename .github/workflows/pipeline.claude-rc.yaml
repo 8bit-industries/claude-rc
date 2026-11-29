@@ -1,11 +1,11 @@
-name: claude-rc
+name: 8bit claude-rc
 
-# What a run is called in the list of runs: the pipeline and the branch it
-# runs for, and for a pull request its title.
-run-name: "claude-rc ${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.title && format(': {0}', github.event.pull_request.title) || '' }}"
+# What a run is called in the list of runs: the Pipeline, the branch it runs
+# for and, for a pull request, its title.
+run-name: "8bit claude-rc ${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.title && format(': {0}', github.event.pull_request.title) || '' }}"
 
-# No `paths` filter on purpose: a required check whose workflow never starts
-# blocks the pull request forever.
+# No `paths` filter, on purpose: a Pipeline that never starts never reports
+# its gate, and the pull request waits for ever.
 on:
   pull_request:
   push:
@@ -15,38 +15,54 @@ on:
 permissions:
   contents: read
 
+# The fast shape: every check starts right after detect-changes, in parallel.
+# A public repository can't call the organisation's private templates, so
+# they run as Copies, next to this file and in .github/actions, scripts and
+# configs. Never edit a Copy: change the source and copy again.
 jobs:
-  # A public repository can't call another repository's private workflows,
-  # so the scan job is a copy, kept next to this file with its actions in
-  # .github/actions, scripts and configs: one check per subject,
-  # scan / secrets, workflows, dependencies, code, iac and images (skipped:
-  # there's no image to scan).
+  # Every file of the repository is this Pipeline's.
+  detect-changes:
+    name: claude-rc
+    uses: ./.github/workflows/job.detect-changes.yaml
+    with:
+      paths: "**"
+
+  # No lockfile (claude-rc has no dependencies) and no infrastructure as code
+  # here, so those subjects are off rather than failing on finding nothing.
   scan:
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
     uses: ./.github/workflows/job.scan.yaml
+    with:
+      dependencies: false
+      iac: false
 
   lint:
-    name: shellcheck
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: shellcheck
-        run: shellcheck --severity=warning src/claude-rc tests/run.sh tests/stubs/*
-      # install.sh's top half is the wizard template's library, kept byte for
-      # byte. SC1087 misreads its `$e[Enter keeps current]` (a variable, then
-      # text) as an array index; every other check still applies.
-      - name: shellcheck install.sh
-        run: shellcheck --severity=warning --exclude=SC1087 install.sh
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
+    uses: ./.github/workflows/job.lint.yaml
 
+  # claude-rc's own tests: no template fits, so the job is here. Fakes stand
+  # in for systemctl, loginctl and claude, so the runner needs no systemd user
+  # session and no Claude login.
   test:
-    name: tests
+    name: test / scripts
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Fakes stand in for systemctl, loginctl and claude, so the runner
-      # needs no systemd user session and no Claude login.
       - name: tests
         run: tests/run.sh
+
+  security-gate:
+    name: claude-rc
+    needs: [detect-changes, scan, lint, test]
+    if: always()
+    uses: ./.github/workflows/job.security-gate.yaml
+    with:
+      name: claude-rc
+      needs: ${{ toJSON(needs) }}
+      detected: ${{ needs.detect-changes.outputs.detected }}

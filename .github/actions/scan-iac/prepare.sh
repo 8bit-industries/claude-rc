@@ -41,6 +41,30 @@ else
   scanning="scanning ${count} paths"
 fi
 
+# ── files ───────────────────────────────────────────────────────────────────
+# Fails before any download when the paths hold no file trivy config reads:
+# Terraform, a Dockerfile, a Helm chart, or a YAML or JSON manifest of
+# Kubernetes, CloudFormation or Azure Resource Manager, told by its top-level
+# key. The scan was asked for, so finding nothing means its paths are wrong.
+mapfile -d '' -t targets < "$paths"
+found=0
+while IFS= read -r -d '' file; do
+  name="${file##*/}"
+  case "$name" in
+    *.tf | *.tf.json | *.tfvars | Dockerfile | Dockerfile.* | Containerfile | *.dockerfile | Chart.yaml)
+      found=$((found + 1)) ;;
+    *.yml | *.yaml | *.json)
+      if grep -qE '^[[:space:]]*"?(apiVersion|AWSTemplateFormatVersion)"?[[:space:]]*:|schema\.management\.azure\.com' -- "$file" 2> /dev/null; then
+        found=$((found + 1))
+      fi ;;
+  esac
+done < <(git ls-files -z -- "${targets[@]}")
+if [ "$found" -eq 0 ]; then
+  echo "::error::no infrastructure as code under the paths: $(tr '\0' ' ' < "$paths")"
+  exit 1
+fi
+if [ "$found" -eq 1 ]; then scanning="${scanning} · 1 file"; else scanning="${scanning} · ${found} files"; fi
+
 # ── heading ─────────────────────────────────────────────────────────────────
 # The 8bit industries box, the inputs under it, and a blank line.
 box "8bit industries" "IAC SCANNER" "trivy ${trivy_version} · ${scanning}"

@@ -48,6 +48,15 @@ else
   scanning="scanning ${count} paths"
 fi
 
+# ── files ───────────────────────────────────────────────────────────────────
+# Fails before any download when the paths hold no tracked file: the scan
+# was asked for, so finding nothing means its paths are wrong.
+mapfile -d '' -t targets < "$paths"
+if [ -z "$(git ls-files -- "${targets[@]}" | head -n 1)" ]; then
+  echo "::error::no tracked file under the paths: $(tr '\0' ' ' < "$paths")"
+  exit 1
+fi
+
 # ── rule packs ──────────────────────────────────────────────────────────────
 # The packs given as `languages`, or detected from the extensions of
 # the files git tracks under the paths, plus yaml and generic.
@@ -65,7 +74,6 @@ else
   packs[yaml]=1
   packs[generic]=1
   files="$runner_temp/scan-code-files"
-  mapfile -d '' -t targets < "$paths"
   git ls-files -z -- "${targets[@]}" > "$files"
   while IFS= read -r -d '' file; do
     name="${file##*/}"
@@ -99,9 +107,10 @@ printf '%s\n' "${!packs[@]}" | sort > "$runner_temp/scan-code.packs"
 n=$(wc -l < "$runner_temp/scan-code.packs")
 if [ "$n" -eq 1 ]; then scanning="${scanning} · 1 rule pack"; else scanning="${scanning} · ${n} rule packs"; fi
 if [ "${#requested[@]}" -gt 0 ]; then how=given; else how=detected; fi
-languages="$(paste -sd ' ' "$runner_temp/scan-code.packs") (${how})"
+packs_list="$(paste -sd ' ' "$runner_temp/scan-code.packs") (${how})"
 box "8bit industries" "CODE SCANNER" "opengrep ${opengrep_version} · ${scanning}"
-inputs paths "$(tr '\0' '\n' < "$paths")" languages "$languages"
+inputs paths "$(tr '\0' '\n' < "$paths")" languages "${input_languages:-detect}"
+info "rule packs" "$packs_list"
 echo # a blank line closes the heading
 
 # ── outputs ─────────────────────────────────────────────────────────────────

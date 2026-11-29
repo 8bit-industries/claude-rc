@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # Copy of the 8bit-industries shared script box.sh; change the source and copy it again.
-# The 8bit industries heading of a scan's log, and its result box. Sourced by
-# each scan-* action's Prepare step, which draws the heading, and by
-# report-scan.sh, which draws the result box.
+# The 8bit industries heading of an action's log, and its result box.
+# Sourced by each scan-* and lint-* action's Prepare step, which draws the
+# heading, by report-scan.sh, which draws the result box, and by the detect-changes
+# and security-gate actions, which draw both.
 #
 # box <line> <line> <line> [<line> ...]: the box, sized to its longest line,
 # the logo on the left and vertically centred beside the lines.
@@ -43,10 +44,24 @@ box() {
   printf '╰%s╯\n' "${rule// /─}"
 }
 
-# inputs <name> <value> [<name> <value> ...]: what a scan was called with,
-# printed under its heading, one input per line. A value of several lines
+# inputs <name> <value> [<name> <value> ...]: what a scan or lint was called
+# with, under a `parameters:` heading, one per line. A value of several lines
 # (a list of paths) continues under its first line. Never pass a secret.
 inputs() {
+  printf '  parameters:\n'
+  pairs "$@"
+}
+
+# info <name> <value> [<name> <value> ...]: what the run found or derived
+# rather than was given (an event, a branch, a config file), after a blank
+# line under an `info:` heading. Never pass a secret.
+info() {
+  printf '\n  info:\n'
+  pairs "$@"
+}
+
+# pairs <name> <value> ...: the names aligned, each value beside its name.
+pairs() {
   local width=0 i name value line lead
   for ((i = 1; i <= $#; i += 2)); do
     name=${!i}
@@ -57,7 +72,7 @@ inputs() {
     shift 2
     lead=$name
     while IFS= read -r line; do
-      printf '  %-*s  %s\n' "$width" "$lead" "$line"
+      printf '    %-*s  %s\n' "$width" "$lead" "$line"
       lead=""
     done <<< "$value"
   done
