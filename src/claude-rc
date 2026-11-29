@@ -321,7 +321,7 @@ for attempt in range(5):
 sys.exit("~/.claude.json kept changing; try again")
 PY
   load_trust
-  return $rc
+  return "$rc"
 }
 
 # ── systemd ───────────────────────────────────────────────────────────────
@@ -657,8 +657,9 @@ startup_label() {
 # cell WIDTH TEXT [COLOUR]: TEXT padded to WIDTH characters, coloured. Pads
 # by characters rather than bytes, so ✓ and ✗ line up.
 cell() {
-  local pad=$(( $1 - ${#2} )); (( pad > 0 )) || pad=0
-  printf '%s%s%s%*s' "${3:-}" "$2" "${3:+$RESET}" "$pad" ""
+  local width="$1" text="$2" pad
+  pad=$(( width - ${#text} )); (( pad > 0 )) || pad=0
+  printf '%s%s%s%*s' "${3:-}" "$text" "${3:+$RESET}" "$pad" ""
 }
 yes_cell() { cell "$1" "✓${2:+ $2}" "$GREEN"; }
 no_cell()  { cell "$1" "✗${2:+ $2}" "$RED"; }
