@@ -1,36 +1,36 @@
 #!/usr/bin/env bash
 #
 # claude-rc: manage the Claude Remote Control servers, one claude-rc@ systemd
-# user unit per repo, so the Claude mobile app can start sessions in them.
+# user unit per folder, so the Claude mobile app can start sessions in them.
 #
-#   claude-rc install [repo...]    install servers for repos that have none yet
-#   claude-rc uninstall [repo...]  remove servers: stop them and forget them
-#   claude-rc trust [repo...]      trust repos: opens claude there to accept its prompt
-#   claude-rc untrust [repo...]    revoke Claude's trust in repos (uninstalls their server)
-#   claude-rc start [repo...]      start installed servers that aren't running
-#   claude-rc stop [repo...]       stop running servers
-#   claude-rc restart [repo...]    restart installed servers
-#   claude-rc enable [repo...]     start them on startup, and start them now
-#   claude-rc disable [repo...]    don't start them on startup, and stop them now
-#   claude-rc status [repo...]     every repo: installed, running, on startup
-#   claude-rc logs [repo...]       follow the servers' logs
-#   claude-rc config [init]        show the settings in use, or create your config
-#   claude-rc completions bash|zsh print a shell completion script
+#   claude-rc install [folder...]    install servers for folders that have none yet
+#   claude-rc uninstall [folder...]  remove servers: stop them and forget them
+#   claude-rc trust [folder...]      trust folders: opens claude there to accept its prompt
+#   claude-rc untrust [folder...]    revoke Claude's trust in folders (uninstalls their server)
+#   claude-rc start [folder...]      start installed servers that aren't running
+#   claude-rc stop [folder...]       stop running servers
+#   claude-rc restart [folder...]    restart installed servers
+#   claude-rc enable [folder...]     start them on startup, and start them now
+#   claude-rc disable [folder...]    don't start them on startup, and stop them now
+#   claude-rc status [folder...]     every folder: installed, running, on startup
+#   claude-rc logs [folder...]       follow the servers' logs
+#   claude-rc config [init]          show the settings in use, or create your config
+#   claude-rc completions bash|zsh   print a shell completion script
 #
-#   --all  skip the checklist and take every repo the command applies to
+#   --all  skip the checklist and take every folder the command applies to
 #
-# repo: the name or path of a folder found through the config: one inside a
-# configured folder (up to `depth` levels below / or ~), or one listed. Git
-# repos get a worktree per session; other folders run sessions in place.
-# Config: ~/.config/claude-rc/config, else config.default next to claude-rc.
+# folder: the name or path of a folder found through the config: one inside
+# a `lookIn` folder (up to `depth` levels below / or ~), or a listed one.
+# A git repo gets a worktree per session; other folders run sessions in place.
+# Config: ~/.config/claude-rc/config.json, else config.default.json next to it.
 # On startup: at boot with lingering on, otherwise at login.
 
 set -euo pipefail
 
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/claude-rc/installed"   # one installed repo path per line
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/claude-rc/installed"   # one installed folder path per line
 OLD_STATE="$HOME/.config/claude-rc/installed"                      # where earlier versions kept it
-CONFIG="${CLAUDE_RC_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/config}"
-DEFAULT_CONFIG="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config.default"
+CONFIG="${CLAUDE_RC_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/config.json}"
+DEFAULT_CONFIG="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config.default.json"
 WANTS="$HOME/.config/systemd/user/default.target.wants"
 
 if [[ -t 1 ]]; then GREEN=$'\e[32m'; RED=$'\e[31m'; YELLOW=$'\e[33m'; DIM=$'\e[2m'; RESET=$'\e[0m'
@@ -106,39 +106,67 @@ checklist() {
 
 # ── Config ────────────────────────────────────────────────────────────────
 
-# load_config: read FOLDERS, EXTRA_REPOS and DEPTH from the user's config, or
-# from config.default when there is none. Lines are `key = value`; `#` starts
-# a comment. `folder` and `repo` may repeat. Never sourced, so a config can't
-# run code.
+# load_config: read FOLDERS, EXTRA_REPOS and DEPTH from the user's config,
+# or from config.default.json when there is none. JSON, like Claude Code's
+# and VS Code's settings:
+#
+#   { "lookIn": ["projects"], "folders": ["~/dotfiles"], "depth": 3 }
+#
+# Python reads it and prints one `key<TAB>value` line per setting; a wrong
+# type or an unknown key is warned about and skipped, broken JSON is fatal.
 FOLDERS=() EXTRA_REPOS=() DEPTH=3 CONFIG_USED=""
 load_config() {
-  local file line key value
+  local file parsed key value
   if [[ -f "$CONFIG" ]]; then file="$CONFIG"
   elif [[ -f "$DEFAULT_CONFIG" ]]; then file="$DEFAULT_CONFIG"
   else return 0; fi
   CONFIG_USED="$file"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%%#*}"
-    [[ "$line" == *=* ]] || continue
-    key="${line%%=*}"; value="${line#*=}"
-    key="${key//[[:space:]]/}"
-    value="${value#"${value%%[![:space:]]*}"}"; value="${value%"${value##*[![:space:]]}"}"
-    [[ -n "$value" ]] || continue
+  parsed=$(python3 - "$file" <<'PY'
+import json, sys
+path = sys.argv[1]
+try:
+    with open(path) as f:
+        config = json.load(f)
+except ValueError as e:
+    print(f"error\tnot valid JSON: {e}")
+    sys.exit(0)
+if not isinstance(config, dict):
+    print("error\tmust be a JSON object")
+    sys.exit(0)
+for key, value in config.items():
+    if key == "$schema":
+        continue
+    if key in ("lookIn", "folders"):
+        if not (isinstance(value, list) and all(isinstance(v, str) and v for v in value)):
+            print(f"warn\t{key} must be a list of names or paths")
+            continue
+        for v in value:
+            print(f"{key}\t{v}")
+    elif key == "depth":
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            print("warn\tdepth must be a whole number")
+            continue
+        print(f"depth\t{value}")
+    else:
+        print(f"warn\tunknown setting {key}")
+PY
+  ) || die "$(tilde "$file"): couldn't be read"
+  while IFS=$'\t' read -r key value; do
     case "$key" in
-      folder) FOLDERS+=("$value") ;;
-      repo)   [[ "$value" == "~"* ]] && value="$HOME${value#\~}"; EXTRA_REPOS+=("${value%/}") ;;
-      depth)  [[ "$value" =~ ^[0-9]+$ ]] && DEPTH="$value" \
-                || warn "$file: depth must be a number, keeping $DEPTH" ;;
-      *)      warn "$file: unknown setting $key" ;;
+      lookIn)  FOLDERS+=("$value") ;;
+      folders) [[ "$value" == "~"* ]] && value="$HOME${value#\~}"; EXTRA_REPOS+=("${value%/}") ;;
+      depth)   DEPTH="$value" ;;
+      warn)    warn "$(tilde "$file"): $value" ;;
+      error)   die "$(tilde "$file"): $value" ;;
     esac
-  done < "$file"
+  done <<< "$parsed"
 }
 
 cmd_config() {
   case "${1:-}" in
     init)
       [[ -f "$CONFIG" ]] && die "$(tilde "$CONFIG") already exists"
-      [[ -f "$DEFAULT_CONFIG" ]] || die "no config.default next to claude-rc to copy"
+      [[ -f "$DEFAULT_CONFIG" ]] || die "no config.default.json next to claude-rc to copy"
       mkdir -p "$(dirname "$CONFIG")"
       cp "$DEFAULT_CONFIG" "$CONFIG"
       ok "created" "$(tilde "$CONFIG"): edit it, then run claude-rc install"
@@ -147,15 +175,15 @@ cmd_config() {
       local shown="none"; [[ -n "$CONFIG_USED" ]] && shown=$(tilde "$CONFIG_USED")
       printf '  %sconfig%s  %s\n' "$DIM" "$RESET" "$shown"
       [[ "$CONFIG_USED" == "$DEFAULT_CONFIG" ]] && printf '  %s        (the default: claude-rc config init makes your own)%s\n' "$DIM" "$RESET"
-      printf '  %sfolder%s  %s\n' "$DIM" "$RESET" "${FOLDERS[*]:-none}"
-      local r; for r in ${EXTRA_REPOS[@]+"${EXTRA_REPOS[@]}"}; do printf '  %srepo%s    %s\n' "$DIM" "$RESET" "$(tilde "$r")"; done
+      printf '  %slookIn%s  %s\n' "$DIM" "$RESET" "${FOLDERS[*]:-none}"
+      local r; for r in ${EXTRA_REPOS[@]+"${EXTRA_REPOS[@]}"}; do printf '  %sfolders%s %s\n' "$DIM" "$RESET" "$(tilde "$r")"; done
       printf '  %sdepth%s   %s\n' "$DIM" "$RESET" "$DEPTH"
       ;;
     *) die "usage: claude-rc config [init]" ;;
   esac
 }
 
-# ── Repos ─────────────────────────────────────────────────────────────────
+# ── Folders ───────────────────────────────────────────────────────────────
 
 # roots: every configured folder up to DEPTH levels below / and ~. Pseudo
 # filesystems, caches, /home (~ is searched on its own, other users' homes not
@@ -199,7 +227,7 @@ all_repos() {
   return 0
 }
 
-# installed: the installed repos. systemd only remembers servers that start
+# installed: the installed folders. systemd only remembers servers that start
 # on startup, so an installed but disabled one needs this list.
 installed() {
   if [[ ! -f "$STATE" ]]; then
@@ -211,16 +239,16 @@ installed() {
 is_installed() { installed | grep -qxF "$1"; }
 forget() { grep -vxF "$1" "$STATE" > "$STATE.tmp" || true; mv "$STATE.tmp" "$STATE"; }
 
-# named NAME: the known repos whose folder is exactly NAME (no patterns).
+# named NAME: the known folders whose folder is exactly NAME (no patterns).
 named() { { all_repos; installed; } | sort -u | awk -F/ -v n="$1" '$NF == n'; }
 
-# label DIR: the repo's folder name, or its path when two repos share it.
+# label DIR: the folder's folder name, or its path when two folders share it.
 label() {
   local n; n=$(named "${1##*/}" | wc -l)
   (( n > 1 )) && tilde "$1" || printf '%s' "${1##*/}"
 }
 
-# dir_of REPO: the repo named REPO (folder name), or at REPO (a path).
+# dir_of FOLDER: the folder named FOLDER (folder name), or at FOLDER (a path).
 dir_of() {
   local matches
   if [[ "$1" == */* ]]; then
@@ -228,9 +256,9 @@ dir_of() {
     printf '%s\n' "$d"; return
   fi
   matches=$(named "$1")
-  [[ -n "$matches" ]] || die "no repo named $1 in a configured folder or repo: claude-rc config"
+  [[ -n "$matches" ]] || die "no folder named $1 found through the config: claude-rc config"
   if (( $(wc -l <<< "$matches") > 1 )); then
-    die "more than one repo is named $1, so give its path: $(tr '\n' ' ' <<< "$matches")"
+    die "more than one folder is named $1, so give its path: $(tr '\n' ' ' <<< "$matches")"
   fi
   printf '%s\n' "$matches"
 }
@@ -250,7 +278,7 @@ PY
 }
 
 # trusted DIR: Claude has accepted the trust dialog for DIR. A background
-# server can't ask, so an untrusted repo is never served.
+# server can't ask, so an untrusted folder is never served.
 trusted() {
   [[ -n "$TRUST_LOADED" ]] || load_trust
   grep -qxF "$1" <<< "$TRUSTED"
@@ -356,9 +384,9 @@ migrate() {
 
 # ── Picking ───────────────────────────────────────────────────────────────
 
-# pick "PROMPT" ON TEST REPO...: the folders to act on. Named repos (which
+# pick "PROMPT" ON TEST FOLDER...: the folders to act on. Named folders (which
 # must be installed) win; else every installed server TEST accepts, all with
-# --all, or those ticked in a checklist. Without a terminal, --all or repo
+# --all, or those ticked in a checklist. Without a terminal, --all or folder
 # names are required.
 pick() {
   local prompt="$1" on="$2" test="$3"; shift 3
@@ -388,7 +416,7 @@ choose() {
     for d in "$@"; do printf '%s\n' "${d%%$'\t'*}"; done
     return 0
   fi
-  interactive || die "pick repos in a terminal, name them, or pass --all"
+  interactive || die "pick folders in a terminal, name them, or pass --all"
   local -a dirs=() items=()
   for d in "$@"; do
     dirs+=("${d%%$'\t'*}")
@@ -405,7 +433,7 @@ running()     { active "$1"; }
 can_enable()  { ! { enabled "$1" && active "$1"; }; }
 can_disable() { enabled "$1" || active "$1"; }
 
-# act VERB FN "PROMPT" ON TEST REPO...: pick, then run FN on each folder.
+# act VERB FN "PROMPT" ON TEST FOLDER...: pick, then run FN on each folder.
 act() {
   local verb="$1" fn="$2" prompt="$3" on="$4" test="$5"; shift 5
   local dirs d n=0
@@ -458,7 +486,7 @@ cmd_install() {
   if (( $# )); then
     dirs=$(for r in "$@"; do dir_of "$r"; done) || exit 1
   else
-    # A full install also retires servers whose repo is gone.
+    # A full install also retires servers whose folder is gone.
     while IFS= read -r d; do
       [[ -n "$d" && ! -d "$d" ]] || continue
       do_uninstall "$d"
@@ -472,11 +500,11 @@ cmd_install() {
         || cands+=("$d"$'\t'"$(tilde "$d") · untrusted: you'll be asked to trust it")
     done < <(all_repos)
     if (( ! ${#cands[@]} )); then
-      printf '  %severy repo already has a server: claude-rc status%s\n' "$DIM" "$RESET"
+      printf '  %severy folder already has a server: claude-rc status%s\n' "$DIM" "$RESET"
       offer_linger
       return 0
     fi
-    dirs=$(choose "Install a server for which repos?" 1 "${cands[@]}") || exit 1
+    dirs=$(choose "Install a server for which folders?" 1 "${cands[@]}") || exit 1
     if [[ -z "$dirs" ]]; then printf '  %snothing picked%s\n' "$DIM" "$RESET"; return 0; fi
   fi
 
@@ -524,8 +552,8 @@ cmd_trust() {
     while IFS= read -r d; do
       [[ -n "$d" && -d "$d" ]] && ! trusted "$d" && cands+=("$d"$'\t'"$(tilde "$d")")
     done < <(all_repos)
-    (( ${#cands[@]} )) || { printf '  %severy repo is trusted%s\n' "$DIM" "$RESET"; return; }
-    dirs=$(choose "Trust which repos? (opens claude in each)" 1 "${cands[@]}") || exit 1
+    (( ${#cands[@]} )) || { printf '  %severy folder is trusted%s\n' "$DIM" "$RESET"; return; }
+    dirs=$(choose "Trust which folders? (opens claude in each)" 1 "${cands[@]}") || exit 1
   fi
   [[ -n "$dirs" ]] || { nothing; return; }
   while IFS= read -r d; do
@@ -554,7 +582,7 @@ cmd_untrust() {
       else cands+=("$d"$'\t'"$(tilde "$d")"); fi
     done < <( { all_repos; installed; } | sort -u)
     (( ${#cands[@]} )) || { nothing; return; }
-    dirs=$(choose "Revoke Claude's trust in which repos?" 0 "${cands[@]}") || exit 1
+    dirs=$(choose "Revoke Claude's trust in which folders?" 0 "${cands[@]}") || exit 1
   fi
   [[ -n "$dirs" ]] || { nothing; return; }
   local rc
@@ -596,7 +624,7 @@ cmd_status() {
   if (( $# )); then dirs=$(for r in "$@"; do dir_of "$r"; done) || exit 1
   else dirs=$( { all_repos; installed; } | sort -u); fi
   [[ -n "$dirs" ]] || die "no folders found through the config: claude-rc config"
-  printf '  %s%-16s %-12s %-8s %-9s %s%s\n' "$DIM" "REPO" "INSTALLED" "RUNNING" "$startup" "PATH" "$RESET"
+  printf '  %s%-16s %-12s %-8s %-9s %s%s\n' "$DIM" "FOLDER" "INSTALLED" "RUNNING" "$startup" "PATH" "$RESET"
   while IFS= read -r d; do
     printf '  %s ' "$(cell 16 "${d##*/}")"
     if ! is_installed "$d"; then
@@ -623,8 +651,8 @@ cmd_logs() {
 
 # ── completion ────────────────────────────────────────────────────────────
 
-# cmd_complete CMD: the repos CMD applies to, for shell completion: folder
-# names, or full paths for names two repos share. Read-only, so a Tab never
+# cmd_complete CMD: the folders CMD applies to, for shell completion: folder
+# names, or full paths for names two folders share. Read-only, so a Tab never
 # moves or changes anything.
 cmd_complete() {
   local d n test=any
@@ -652,7 +680,7 @@ cmd_complete() {
 everything()    { { all_repos; installed; } | sort -u; }
 untrusted_dir() { ! trusted "$1"; }
 
-# cmd_completion SHELL: a completion script for SHELL. Repo names come from
+# cmd_completion SHELL: a completion script for SHELL. Folder names come from
 # claude-rc __complete at Tab time, so they're always current.
 cmd_completion() {
   case "${1:-}" in
@@ -684,16 +712,16 @@ EOF
 # zsh completion for claude-rc
 local -a cmds repos
 cmds=(
-  'install:install servers for repos that have none yet'
+  'install:install servers for folders that have none yet'
   'uninstall:remove servers: stop them and forget them'
-  'trust:trust repos: opens claude there to accept its prompt'
-  "untrust:revoke Claude's trust in repos (uninstalls their server)"
+  'trust:trust folders: opens claude there to accept its prompt'
+  "untrust:revoke Claude's trust in folders (uninstalls their server)"
   "start:start installed servers that aren't running"
   'stop:stop running servers'
   'restart:restart installed servers'
   'enable:start them on startup, and start them now'
   "disable:don't start them on startup, and stop them now"
-  'status:every repo: installed, running, on startup'
+  'status:every folder: installed, running, on startup'
   "logs:follow the servers' logs"
   'config:show the settings in use, or create your config'
   'completions:print a shell completion script'
@@ -709,11 +737,11 @@ case $words[2] in
   help) return ;;
 esac
 repos=(${(f)"$(claude-rc __complete $words[2] 2>/dev/null)"})
-repos=(${repos:#})        # no output means no repos, not one empty one
+repos=(${repos:#})        # no output means no folders, not one empty one
 repos=(${repos:|words})   # drop what's already on the line
 _alternative \
-  'options:option:((--all\:"skip the checklist and take every repo"))' \
-  "repos:repo:compadd -a repos"
+  'options:option:((--all\:"skip the checklist and take every folder"))' \
+  "folders:folder:compadd -a repos"
 EOF
     ;;
     *) die "usage: claude-rc completions bash|zsh" ;;

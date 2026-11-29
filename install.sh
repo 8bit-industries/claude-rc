@@ -29,6 +29,6 @@ esac
 cat <<'EOF'
 
 Next:
-  claude-rc config init   create ~/.config/claude-rc/config, then edit it
-  claude-rc install       pick the repos to serve
+  claude-rc config init   create ~/.config/claude-rc/config.json, then edit it
+  claude-rc install       pick the folders to serve
 EOF

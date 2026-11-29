@@ -1,0 +1,6 @@
+{
+  "$schema": "https://raw.githubusercontent.com/8bit-industries/claude-rc/main/src/config.schema.json",
+  "lookIn": ["projects", "repos", "src"],
+  "folders": [],
+  "depth": 3
+}

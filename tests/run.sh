@@ -41,8 +41,8 @@ rc_tty() {
   STATUS=0
 }
 
-# config LINE...: write the user's config.
-config() { mkdir -p "$HOME/.config/claude-rc"; printf '%s\n' "$@" > "$HOME/.config/claude-rc/config"; }
+# config JSON: write the user's config.
+config() { mkdir -p "$HOME/.config/claude-rc"; printf '%s\n' "$1" > "$HOME/.config/claude-rc/config.json"; }
 
 # folder PATH... / repo PATH...: make plain folders / git repos.
 folder() { local d; for d in "$@"; do mkdir -p "$d"; done; }
@@ -104,7 +104,7 @@ test_config_default_is_used_without_a_user_config() {
 }
 
 test_config_is_parsed() {
-  config "folder = crc-a   # a comment" "folder=crc-b" "repo = ~/elsewhere/tool" "depth = 2"
+  config '{"$schema": "x", "lookIn": ["crc-a", "crc-b"], "folders": ["~/elsewhere/tool"], "depth": 2}'
   rc config
   has "crc-a crc-b"
   # shellcheck disable=SC2088  # the literal ~ that `config` prints
@@ -112,17 +112,27 @@ test_config_is_parsed() {
   has "depth   2"
 }
 
-test_config_warns_about_bad_lines() {
-  config "depth = deep" "colour = blue"
+test_config_warns_about_bad_settings() {
+  config '{"depth": "deep", "lookIn": "projects", "colour": "blue"}'
   rc config
-  has "depth must be a number, keeping 3"
+  status_is 0
+  has "depth must be a whole number"
+  has "lookIn must be a list of names or paths"
   has "unknown setting colour"
+  has "depth   3"
+}
+
+test_config_that_isnt_json_is_fatal() {
+  config 'lookIn = projects'
+  rc status
+  status_is 1
+  has "not valid JSON"
 }
 
 test_config_init_copies_the_default_once() {
   rc config init
   status_is 0
-  cmp -s "$HOME/.config/claude-rc/config" "$(dirname "$RC")/config.default" || fail "not a copy of config.default"
+  cmp -s "$HOME/.config/claude-rc/config.json" "$(dirname "$RC")/config.default.json" || fail "not a copy of config.default.json"
   rc config init
   status_is 1
   has "already exists"
@@ -131,7 +141,7 @@ test_config_init_copies_the_default_once() {
 # ── Finding folders ───────────────────────────────────────────────────────
 
 test_finds_every_subfolder_git_or_not() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   repo "$HOME/crc-work/app"
   folder "$HOME/crc-work/notes" "$HOME/crc-work/.hidden"
   rc status
@@ -141,7 +151,7 @@ test_finds_every_subfolder_git_or_not() {
 }
 
 test_finds_folders_down_to_depth_only() {
-  config "folder = crc-work" "depth = 2"
+  config '{"lookIn": ["crc-work"], "depth": 2}'
   folder "$HOME/a/crc-work/near" "$HOME/a/b/c/crc-work/far"
   rc status
   has "near"
@@ -149,26 +159,26 @@ test_finds_folders_down_to_depth_only() {
 }
 
 test_listed_folders_are_found_anywhere() {
-  config "folder = crc-none" "repo = ~/x/y/z/tool"
+  config '{"lookIn": ["crc-none"], "folders": ["~/x/y/z/tool"]}'
   folder "$HOME/x/y/z/tool"
   rc status
   has "tool"
 }
 
 test_names_are_matched_literally() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/my-app"
   rc status my.app
   status_is 1
-  has "no repo named my.app"
+  has "no folder named my.app"
 }
 
 test_a_shared_name_needs_a_path() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/one/crc-work/app" "$HOME/two/crc-work/app"
   rc status app
   status_is 1
-  has "more than one repo is named app"
+  has "more than one folder is named app"
   rc status "$HOME/one/crc-work/app"
   status_is 0
 }
@@ -176,7 +186,7 @@ test_a_shared_name_needs_a_path() {
 # ── install and uninstall ─────────────────────────────────────────────────
 
 test_install_by_name_serves_a_trusted_folder() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/notes"
   trust "$HOME/crc-work/notes"
   rc install notes
@@ -190,7 +200,7 @@ test_install_by_name_serves_a_trusted_folder() {
 }
 
 test_install_skips_an_untrusted_folder_without_a_terminal() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   rc install app
   has "skipped"
@@ -198,7 +208,7 @@ test_install_skips_an_untrusted_folder_without_a_terminal() {
 }
 
 test_install_needs_a_login() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   export STUB_LOGGED_OUT=1
@@ -209,24 +219,24 @@ test_install_needs_a_login() {
 }
 
 test_bulk_commands_need_names_or_all_without_a_terminal() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app" "$HOME/crc-work/web"
   rc install
   status_is 1
-  has "pick repos in a terminal, name them, or pass --all"
+  has "pick folders in a terminal, name them, or pass --all"
   rc install --all
   installed_has "$HOME/crc-work/app"
   installed_has "$HOME/crc-work/web"
   for cmd in uninstall start stop restart enable disable logs; do
     rc "$cmd"
-    [[ "$OUT" == *"pick repos in a terminal"* || "$OUT" == *"nothing to do"* ]] \
+    [[ "$OUT" == *"pick folders in a terminal"* || "$OUT" == *"nothing to do"* ]] \
       || fail "$cmd without names: $OUT"
   done
 }
 
 test_install_checklist_installs_the_ticked_folders() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app" "$HOME/crc-work/web"
   rc_tty ' \r' install          # untick the first (app), confirm
@@ -235,7 +245,7 @@ test_install_checklist_installs_the_ticked_folders() {
 }
 
 test_install_retires_folders_that_are_gone() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
@@ -246,7 +256,7 @@ test_install_retires_folders_that_are_gone() {
 }
 
 test_uninstall_forgets_and_stops() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
@@ -261,7 +271,7 @@ test_uninstall_forgets_and_stops() {
 # ── start, stop, enable, disable ──────────────────────────────────────────
 
 test_start_and_stop_skip_what_has_nothing_to_do() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
@@ -278,7 +288,7 @@ test_start_and_stop_skip_what_has_nothing_to_do() {
 }
 
 test_disable_and_enable() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
@@ -292,7 +302,7 @@ test_disable_and_enable() {
 }
 
 test_commands_refuse_a_folder_that_isnt_installed() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/web"
   rc install web
@@ -304,7 +314,7 @@ test_commands_refuse_a_folder_that_isnt_installed() {
 # ── status ────────────────────────────────────────────────────────────────
 
 test_status_shows_each_folder() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app"
   rc install app
@@ -320,7 +330,7 @@ test_status_shows_each_folder() {
 # ── trust and untrust ─────────────────────────────────────────────────────
 
 test_trust_opens_claude_and_needs_a_terminal() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   rc trust app
   status_is 1
@@ -332,7 +342,7 @@ test_trust_opens_claude_and_needs_a_terminal() {
 }
 
 test_untrust_clears_the_flag_and_uninstalls() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
@@ -348,7 +358,7 @@ test_untrust_clears_the_flag_and_uninstalls() {
 # ── Upgrades ──────────────────────────────────────────────────────────────
 
 test_an_old_installed_list_is_moved() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   mkdir -p "$HOME/.config/claude-rc"
   printf '%s\n' "$HOME/crc-work/app" > "$HOME/.config/claude-rc/installed"
@@ -358,7 +368,7 @@ test_an_old_installed_list_is_moved() {
 }
 
 test_an_old_unit_name_is_moved_to_the_full_path() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   local old; old="claude-rc@$(systemd-escape --path "crc-work/app" 2>/dev/null).service"
   mkdir -p "$HOME/.config/systemd/user/default.target.wants"
@@ -403,7 +413,7 @@ test_unit_refuses_the_root_folder() {
 # ── Completion, help ──────────────────────────────────────────────────────
 
 test_completion_offers_what_each_command_applies_to() {
-  config "folder = crc-work"
+  config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app" "$HOME/crc-work/web"
   rc install app
@@ -427,7 +437,7 @@ test_completion_scripts_parse() {
 test_help_and_unknown_commands() {
   rc help
   status_is 0
-  has "claude-rc install [repo...]"
+  has "claude-rc install [folder...]"
   rc frobnicate
   status_is 1
 }

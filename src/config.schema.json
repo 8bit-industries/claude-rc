@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/8bit-industries/claude-rc/main/src/config.schema.json",
+  "title": "claude-rc configuration",
+  "description": "~/.config/claude-rc/config.json: which folders get a Claude Code Remote Control server.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "lookIn": {
+      "description": "Folder names to look for. Every folder directly inside a folder with one of these names can get a server, wherever it is, up to `depth` levels below / or ~. Hidden folders are skipped.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": ["projects", "repos", "src"]
+    },
+    "folders": {
+      "description": "Folders to serve wherever they are. A leading ~ is your home folder.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "default": []
+    },
+    "depth": {
+      "description": "How many levels below / and ~ to look for the lookIn folders. Each search skips other users' homes, removable and network mounts, and caches.",
+      "type": "integer",
+      "minimum": 0,
+      "default": 3
+    }
+  },
+  "additionalProperties": false
+}
