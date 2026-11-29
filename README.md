@@ -11,8 +11,6 @@ own worktree; in any other folder sessions run in place.
 
 > ℹ️ claude-rc is not affiliated with Anthropic.
 
----
-
 ## 🧭 Contents
 
 - [Requirements](#-requirements)
@@ -55,8 +53,6 @@ own worktree; in any other folder sessions run in place.
 
 > ℹ️ `claude-rc install` signs you in to Claude when you are not signed in.
 
----
-
 ## 🚀 Install
 
 ```bash
@@ -85,8 +81,6 @@ To install from a clone instead, run `./install.sh` in it.
 `./install.sh --unattended` does the same without questions, for other
 installers, and never changes an existing configuration. The links point into
 the clone, so `git pull` there updates claude-rc.
-
----
 
 ## ⚙️ Configuration
 
@@ -118,8 +112,6 @@ The `$schema` line gives editors such as VS Code completion and validation
 from [src/config.schema.json](src/config.schema.json). The search skips other
 users' home folders, removable and network drives, and caches.
 `claude-rc config` shows the settings in use.
-
----
 
 ## 🧰 Usage
 
@@ -155,8 +147,6 @@ folders share a name), `--all`, or a checklist of the folders it applies to.
 In the checklist, ↑ and ↓ move, space ticks, `a` ticks all or none, Enter
 confirms and `q` cancels.
 
----
-
 ## 🔍 How it works
 
 - **One service per folder:**
@@ -181,8 +171,6 @@ confirms and `q` cancels.
   also names its session.
 - **Retries:** a server that fails 5 times in 10 minutes stops retrying.
 
----
-
 ## ⌨️ Shell completion
 
 ```bash
@@ -192,8 +180,6 @@ source <(claude-rc completions bash)
 For zsh, write the output of `claude-rc completions zsh` to a `_claude-rc`
 file on your `$fpath`. Tab completes commands and, for each command, only the
 folders it applies to.
-
----
 
 ## 🧪 Development
 
