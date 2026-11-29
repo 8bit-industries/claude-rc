@@ -27,7 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: shellcheck
-        run: shellcheck --severity=warning src/claude-rc install.sh tests/run.sh tests/stubs/*
+        run: shellcheck --severity=warning src/claude-rc tests/run.sh tests/stubs/*
+      # install.sh's top half is the wizard template's library, kept byte for
+      # byte. SC1087 misreads its `$e[Enter keeps current]` (a variable, then
+      # text) as an array index; every other check still applies.
+      - name: shellcheck install.sh
+        run: shellcheck --severity=warning --exclude=SC1087 install.sh
 
   test:
     name: tests
