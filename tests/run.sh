@@ -31,12 +31,21 @@ teardown() { [[ -n "${T:-}" && -d "$T" ]] && rm -rf -- "$T"; }
 # rc ARG...: run claude-rc with no terminal; output in $OUT, status in $STATUS.
 rc() { STATUS=0; OUT=$("$RC" "$@" < /dev/null 2>&1) || STATUS=$?; }
 
-# rc_tty INPUT ARG...: run claude-rc in a pseudo-terminal, typing INPUT.
+# rc_tty INPUT ARG...: run claude-rc in a pseudo-terminal, typing INPUT. A
+# pseudo-terminal doesn't pass on end-of-input, so a prompt INPUT doesn't
+# answer would wait forever: the run is cut off after 30 seconds instead.
 rc_tty() {
   local input="$1"; shift
   local cmd; printf -v cmd '%q ' "$RC" "$@"
+  tty_run "$input" "$cmd"
+}
+
+# tty_run INPUT COMMAND: run a shell COMMAND in a pseudo-terminal, typing
+# INPUT; output (escape codes stripped) in $OUT.
+tty_run() {
+  local input="$1" cmd="$2"
   OUT=$( { sleep 1; printf '%b' "$input"; sleep 1; } \
-    | script -qec "stty cols 200 rows 40; $cmd" /dev/null 2>&1 \
+    | timeout 30 script -qec "stty cols 200 rows 40; $cmd" /dev/null 2>&1 \
     | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\r//g')
   STATUS=0
 }
@@ -65,14 +74,14 @@ trusted_flag() {
 }
 
 unit()  { printf 'claude-rc@%s.service' "$(systemd-escape --path "$1")"; }
-state() { cat "$HOME/.local/state/claude-rc/installed" 2>/dev/null; }
+dropin() { printf '%s/.config/systemd/user/%s.d/claude-rc.conf' "$HOME" "$(unit "$1")"; }
 
 fail() { printf '    %s\n' "$*"; return 1; }
 has()      { [[ "$OUT" == *"$1"* ]] || fail "output lacks: $1" "--- output:" "$OUT"; }
 lacks()    { [[ "$OUT" != *"$1"* ]] || fail "output has: $1" "--- output:" "$OUT"; }
 status_is() { [[ "$STATUS" == "$1" ]] || fail "exit status $STATUS, wanted $1" "--- output:" "$OUT"; }
-installed_has()   { state | grep -qxF "$1" || fail "not in the installed list: $1"; }
-installed_lacks() { ! state | grep -qxF "$1" || fail "in the installed list: $1"; }
+installed_has()   { [[ -f "$(dropin "$1")" ]] || fail "not installed (no drop-in): $1"; }
+installed_lacks() { [[ ! -e "$(dropin "$1")" ]] || fail "installed (drop-in exists): $1"; }
 is_active()   { [[ -f "$STUB_STATE/active/$(unit "$1")" ]] || fail "not running: $1"; }
 not_active()  { [[ ! -f "$STUB_STATE/active/$(unit "$1")" ]] || fail "running: $1"; }
 is_enabled()  { [[ -f "$STUB_STATE/enabled/$(unit "$1")" ]] || fail "not enabled: $1"; }
@@ -185,18 +194,33 @@ test_a_shared_name_needs_a_path() {
 
 # ── install and uninstall ─────────────────────────────────────────────────
 
-test_install_by_name_serves_a_trusted_folder() {
+test_install_by_name_only_sets_up_the_config() {
   config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/notes"
   trust "$HOME/crc-work/notes"
   rc install notes
   status_is 0
   has "installed notes"
+  has "Start them with claude-rc enable and claude-rc start"
   installed_has "$HOME/crc-work/notes"
-  is_active "$HOME/crc-work/notes"
-  is_enabled "$HOME/crc-work/notes"
-  grep -q 'CLAUDE_RC_NAME=notes agent' "$HOME/.config/systemd/user/$(unit "$HOME/crc-work/notes").d/name.conf" \
-    || fail "session name not set"
+  not_active "$HOME/crc-work/notes"
+  not_enabled "$HOME/crc-work/notes"
+  grep -q 'CLAUDE_RC_NAME=notes agent' "$(dropin "$HOME/crc-work/notes")" || fail "session name not set"
+}
+
+test_install_in_a_terminal_offers_to_start() {
+  config '{"lookIn": ["crc-work"]}'
+  folder "$HOME/crc-work/app" "$HOME/crc-work/web"
+  trust "$HOME/crc-work/app" "$HOME/crc-work/web"
+  rc_tty 'y\r' install app
+  has "started app"
+  is_active "$HOME/crc-work/app"
+  is_enabled "$HOME/crc-work/app"
+  rc_tty 'n\r' install web
+  has "Start them later"
+  installed_has "$HOME/crc-work/web"
+  not_active "$HOME/crc-work/web"
+  not_enabled "$HOME/crc-work/web"
 }
 
 test_install_skips_an_untrusted_folder_without_a_terminal() {
@@ -239,7 +263,7 @@ test_install_checklist_installs_the_ticked_folders() {
   config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app" "$HOME/crc-work/web"
-  rc_tty ' \r' install          # untick the first (app), confirm
+  rc_tty ' \rn\r' install      # untick the first (app), confirm, don't start
   installed_lacks "$HOME/crc-work/app"
   installed_has "$HOME/crc-work/web"
 }
@@ -255,50 +279,59 @@ test_install_retires_folders_that_are_gone() {
   installed_lacks "$HOME/crc-work/app"
 }
 
-test_uninstall_forgets_and_stops() {
+test_uninstall_stops_and_removes_the_config() {
   config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
+  rc enable app
+  rc start app
   rc uninstall app
   has "uninstalled app"
   installed_lacks "$HOME/crc-work/app"
   not_active "$HOME/crc-work/app"
   not_enabled "$HOME/crc-work/app"
-  [[ ! -e "$HOME/.config/systemd/user/$(unit "$HOME/crc-work/app").d" ]] || fail "name drop-in left behind"
+  [[ ! -e "$(dirname "$(dropin "$HOME/crc-work/app")")" ]] || fail "drop-in folder left behind"
 }
 
 # ── start, stop, enable, disable ──────────────────────────────────────────
 
-test_start_and_stop_skip_what_has_nothing_to_do() {
+test_start_and_stop_only_run_or_stop() {
   config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
-  rc start app
-  has "nothing to do"
-  rc stop app
-  has "stopped app"
-  not_active "$HOME/crc-work/app"
   rc stop app
   has "nothing to do"
   rc start app
   has "started app"
   is_active "$HOME/crc-work/app"
+  not_enabled "$HOME/crc-work/app"
+  rc start app
+  has "nothing to do"
+  rc stop app
+  has "stopped app"
+  not_active "$HOME/crc-work/app"
+  installed_has "$HOME/crc-work/app"
 }
 
-test_disable_and_enable() {
+test_enable_and_disable_only_switch_startup() {
   config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
   trust "$HOME/crc-work/app"
   rc install app
-  rc disable app
-  not_enabled "$HOME/crc-work/app"
-  not_active "$HOME/crc-work/app"
-  installed_has "$HOME/crc-work/app"
   rc enable app
+  has "enabled app"
   is_enabled "$HOME/crc-work/app"
+  not_active "$HOME/crc-work/app"
+  rc enable app
+  has "nothing to do"
+  rc start app
+  rc disable app
+  has "disabled app"
+  not_enabled "$HOME/crc-work/app"
   is_active "$HOME/crc-work/app"
+  installed_has "$HOME/crc-work/app"
 }
 
 test_commands_refuse_a_folder_that_isnt_installed() {
@@ -318,6 +351,8 @@ test_status_shows_each_folder() {
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app"
   rc install app
+  rc enable app
+  rc start app
   rc status
   has "AT LOGIN"
   [[ "$(grep ' app ' <<< "$OUT")" == *"✓"*"✓"*"✓"* ]] || fail "app should be installed, running and enabled: $OUT"
@@ -357,14 +392,30 @@ test_untrust_clears_the_flag_and_uninstalls() {
 
 # ── Upgrades ──────────────────────────────────────────────────────────────
 
-test_an_old_installed_list_is_moved() {
+test_an_old_installed_list_becomes_drop_ins() {
   config '{"lookIn": ["crc-work"]}'
   folder "$HOME/crc-work/app"
-  mkdir -p "$HOME/.config/claude-rc"
-  printf '%s\n' "$HOME/crc-work/app" > "$HOME/.config/claude-rc/installed"
+  local list
+  for list in "$HOME/.config/claude-rc/installed" "$HOME/.local/state/claude-rc/installed"; do
+    mkdir -p "$(dirname "$list")"
+    printf '%s\n%s\n' "$HOME/crc-work/app" "$HOME/crc-work/gone" > "$list"
+  done
   rc status
   installed_has "$HOME/crc-work/app"
-  [[ ! -e "$HOME/.config/claude-rc/installed" ]] || fail "old list left behind"
+  installed_lacks "$HOME/crc-work/gone"
+  [[ ! -e "$HOME/.config/claude-rc/installed" && ! -e "$HOME/.local/state/claude-rc/installed" ]] \
+    || fail "old list left behind"
+}
+
+test_an_old_name_drop_in_is_renamed() {
+  config '{"lookIn": ["crc-work"]}'
+  folder "$HOME/crc-work/app"
+  local d; d=$(dirname "$(dropin "$HOME/crc-work/app")")
+  mkdir -p "$d"
+  printf '[Service]\nEnvironment="CLAUDE_RC_NAME=app agent"\n' > "$d/name.conf"
+  rc status
+  installed_has "$HOME/crc-work/app"
+  [[ ! -e "$d/name.conf" ]] || fail "name.conf left behind"
 }
 
 test_an_old_unit_name_is_moved_to_the_full_path() {
@@ -410,6 +461,52 @@ test_unit_refuses_the_root_folder() {
   [[ "$rc" == 2 ]] || fail "exit $rc, wanted 2"
 }
 
+# ── install.sh ────────────────────────────────────────────────────────────
+
+ROOT="$(dirname "$TESTS_DIR")"
+CONFIG_FILE() { printf '%s/.config/claude-rc/config.json' "$HOME"; }
+
+test_installer_unattended_links_and_creates_the_config() {
+  STATUS=0; OUT=$("$ROOT/install.sh" --unattended < /dev/null 2>&1) || STATUS=$?
+  status_is 0
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$ROOT/src/claude-rc" ]] || fail "claude-rc not linked: $OUT"
+  [[ "$(readlink "$HOME/.config/systemd/user/claude-rc@.service")" == "$ROOT/src/claude-rc@.service" ]] || fail "unit not linked"
+  cmp -s "$(CONFIG_FILE)" "$ROOT/src/config.default.json" || fail "config not created from the default"
+  lacks "Stage"
+  printf '{"lookIn": ["mine"]}\n' > "$(CONFIG_FILE)"
+  STATUS=0; OUT=$("$ROOT/install.sh" --unattended < /dev/null 2>&1) || STATUS=$?
+  status_is 0
+  grep -q mine "$(CONFIG_FILE)" || fail "unattended run replaced the config"
+}
+
+test_installer_piped_from_curl_asks_where_and_installs() {
+  local run; printf -v run 'cat %q | CLAUDE_RC_REPO=%q bash' "$ROOT/install.sh" "$ROOT"
+  # Banner, prerequisites, location 2 (~/.claude-rc), download, link,
+  # config (new, so no question), next: don't run install now.
+  tty_run '\r\r2\r\r\r\r\rn\r' "$run"
+  has "Stage 2/6 · Location"
+  has "cloned claude-rc → ~/.claude-rc"
+  has "Setup complete"
+  [[ -f "$HOME/.claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.claude-rc"
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
+  [[ -f "$(CONFIG_FILE)" ]] || fail "config not created"
+  # Again, with an edited config: the checkout is updated, and the config
+  # is kept when replacing it is declined.
+  printf '{"lookIn": ["mine"]}\n' > "$(CONFIG_FILE)"
+  tty_run '\r\r2\r\r\r\rn\r\rn\r' "$run"
+  has "updated ~/.claude-rc"
+  has "already exists"
+  grep -q mine "$(CONFIG_FILE)" || fail "the edited config was replaced"
+}
+
+test_installer_from_a_checkout_skips_location_and_download() {
+  local run; printf -v run 'bash %q' "$ROOT/install.sh"
+  tty_run '\r\r\r\rn\r' "$run"
+  has "Stage 2/4 · Link"
+  lacks "Location"
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$ROOT/src/claude-rc" ]] || fail "not linked from this checkout"
+}
+
 # ── Completion, help ──────────────────────────────────────────────────────
 
 test_completion_offers_what_each_command_applies_to() {
@@ -417,12 +514,17 @@ test_completion_offers_what_each_command_applies_to() {
   folder "$HOME/crc-work/app" "$HOME/crc-work/web"
   trust "$HOME/crc-work/app" "$HOME/crc-work/web"
   rc install app
+  rc start app
   rc __complete install
   [[ "$OUT" == "web" ]] || fail "install should offer web only: $OUT"
   rc __complete stop
   [[ "$OUT" == "app" ]] || fail "stop should offer app only: $OUT"
   rc __complete start
   [[ -z "$OUT" ]] || fail "start should offer nothing: $OUT"
+  rc __complete enable
+  [[ "$OUT" == "app" ]] || fail "enable should offer app: $OUT"
+  rc __complete disable
+  [[ -z "$OUT" ]] || fail "disable should offer nothing: $OUT"
 }
 
 test_completion_scripts_parse() {

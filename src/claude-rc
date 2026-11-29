@@ -3,15 +3,15 @@
 # claude-rc: manage the Claude Remote Control servers, one claude-rc@ systemd
 # user unit per folder, so the Claude mobile app can start sessions in them.
 #
-#   claude-rc install [folder...]    install servers for folders that have none yet
-#   claude-rc uninstall [folder...]  remove servers: stop them and forget them
+#   claude-rc install [folder...]    set up servers for folders that have none yet
+#   claude-rc uninstall [folder...]  remove servers: stop them and delete their config
 #   claude-rc trust [folder...]      trust folders: opens claude there to accept its prompt
 #   claude-rc untrust [folder...]    revoke Claude's trust in folders (uninstalls their server)
-#   claude-rc start [folder...]      start installed servers that aren't running
-#   claude-rc stop [folder...]       stop running servers
+#   claude-rc start [folder...]      start servers now
+#   claude-rc stop [folder...]       stop servers now
 #   claude-rc restart [folder...]    restart installed servers
-#   claude-rc enable [folder...]     start them on startup, and start them now
-#   claude-rc disable [folder...]    don't start them on startup, and stop them now
+#   claude-rc enable [folder...]     start servers on every startup
+#   claude-rc disable [folder...]    stop starting servers on startup
 #   claude-rc status [folder...]     every folder: installed, running, on startup
 #   claude-rc logs [folder...]       follow the servers' logs
 #   claude-rc config [init]          show the settings in use, or create your config
@@ -27,11 +27,12 @@
 
 set -euo pipefail
 
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/claude-rc/installed"   # one installed folder path per line
-OLD_STATE="$HOME/.config/claude-rc/installed"                      # where earlier versions kept it
+UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+# Lists of installed folders that earlier versions kept, moved into drop-ins.
+OLD_LISTS=("${XDG_STATE_HOME:-$HOME/.local/state}/claude-rc/installed" "$HOME/.config/claude-rc/installed")
 CONFIG="${CLAUDE_RC_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/config.json}"
 DEFAULT_CONFIG="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/config.default.json"
-WANTS="$HOME/.config/systemd/user/default.target.wants"
+WANTS="$UNITS/default.target.wants"
 
 if [[ -t 1 ]]; then GREEN=$'\e[32m'; RED=$'\e[31m'; YELLOW=$'\e[33m'; DIM=$'\e[2m'; RESET=$'\e[0m'
 else GREEN=""; RED=""; YELLOW=""; DIM=""; RESET=""; fi
@@ -227,17 +228,22 @@ all_repos() {
   return 0
 }
 
-# installed: the installed folders. systemd only remembers servers that start
-# on startup, so an installed but disabled one needs this list.
+# A folder is installed when its unit has claude-rc's drop-in:
+# ~/.config/systemd/user/claude-rc@<path>.service.d/claude-rc.conf. The
+# drop-in is the folder's systemd config, so systemd's own files are the
+# record: install writes it, uninstall removes it.
+dropin_of() { printf '%s/%s.d/claude-rc.conf' "$UNITS" "$(unit_of "$1")"; }
+
+# installed: the installed folders, from their drop-ins.
 installed() {
-  if [[ ! -f "$STATE" ]]; then
-    mkdir -p "${STATE%/*}"
-    if [[ -f "$OLD_STATE" ]]; then mv "$OLD_STATE" "$STATE"; else : > "$STATE"; fi
-  fi
-  sort -u "$STATE"
+  local f inst
+  for f in "$UNITS"/claude-rc@*.service.d/claude-rc.conf; do
+    [[ -e "$f" ]] || continue
+    inst="${f%.service.d/claude-rc.conf}"; inst="${inst##*/claude-rc@}"
+    systemd-escape --unescape --path "$inst" 2>/dev/null; echo
+  done | sed '/^$/d' | sort -u
 }
-is_installed() { installed | grep -qxF "$1"; }
-forget() { grep -vxF "$1" "$STATE" > "$STATE.tmp" || true; mv "$STATE.tmp" "$STATE"; }
+is_installed() { [[ -f "$(dropin_of "$1")" ]]; }
 
 # named NAME: the known folders whose folder is exactly NAME (no patterns).
 named() { { all_repos; installed; } | sort -u | awk -F/ -v n="$1" '$NF == n'; }
@@ -325,39 +331,54 @@ unit_of() { printf 'claude-rc@%s.service' "$(systemd-escape --path "$1" 2>/dev/n
 active()  { systemctl --user is-active --quiet "$(unit_of "$1")"; }
 enabled() { systemctl --user is-enabled --quiet "$(unit_of "$1")" 2>/dev/null; }
 
-# set_name DIR: name DIR's pre-created session after its label, through a
-# drop-in the unit reads; only rewritten (and systemd reloaded) on a change.
-set_name() {
-  local dropin; dropin="$HOME/.config/systemd/user/$(unit_of "$1").d"
-  local want; want="Environment=\"CLAUDE_RC_NAME=$(label "$1") agent\""
-  [[ "$(sed -n 2p "$dropin/name.conf" 2>/dev/null)" == "$want" ]] && return 0
-  mkdir -p "$dropin"
-  printf '[Service]\n%s\n' "$want" > "$dropin/name.conf"
+# set_config DIR: write DIR's drop-in: the session name, after its label.
+# Only rewritten, and systemd only reloaded, when it changes.
+set_config() {
+  local dropin want; dropin=$(dropin_of "$1")
+  want=$(printf '# Written by claude-rc install, removed by claude-rc uninstall.\n[Service]\nEnvironment="CLAUDE_RC_NAME=%s agent"\n' "$(label "$1")")
+  [[ -f "$dropin" && "$(cat "$dropin")" == "$want" ]] && return 0
+  mkdir -p "$(dirname "$dropin")"
+  printf '%s\n' "$want" > "$dropin"
   systemctl --user daemon-reload
 }
-drop_name() {
-  local dropin; dropin="$HOME/.config/systemd/user/$(unit_of "$1").d"
-  rm -f -- "$dropin/name.conf" && rmdir -- "$dropin" 2>/dev/null || true
+
+# drop_config DIR: remove DIR's drop-in, and its folder when that's empty.
+drop_config() {
+  local dropin; dropin=$(dropin_of "$1")
+  rm -f -- "$dropin"
+  rmdir -- "$(dirname "$dropin")" 2>/dev/null || true
+  systemctl --user daemon-reload
 }
 
-do_start()   { active "$1" && return 1; set_name "$1"; systemctl --user reset-failed "$(unit_of "$1")" 2>/dev/null || true; systemctl --user start "$(unit_of "$1")"; }
+do_start()   { active "$1" && return 1; set_config "$1"; systemctl --user reset-failed "$(unit_of "$1")" 2>/dev/null || true; systemctl --user start "$(unit_of "$1")"; }
 do_stop()    { active "$1" || return 1; systemctl --user stop "$(unit_of "$1")"; }
-do_restart() { set_name "$1"; systemctl --user reset-failed "$(unit_of "$1")" 2>/dev/null || true; systemctl --user restart "$(unit_of "$1")"; }
-do_enable()  { set_name "$1"; systemctl --user reset-failed "$(unit_of "$1")" 2>/dev/null || true; systemctl --user enable --now "$(unit_of "$1")" 2>/dev/null; }
-do_disable() { systemctl --user disable --now "$(unit_of "$1")" 2>/dev/null; }
+do_restart() { set_config "$1"; systemctl --user reset-failed "$(unit_of "$1")" 2>/dev/null || true; systemctl --user restart "$(unit_of "$1")"; }
+do_enable()  { enabled "$1" && return 1; set_config "$1"; systemctl --user enable "$(unit_of "$1")" 2>/dev/null; }
+do_disable() { enabled "$1" || return 1; systemctl --user disable "$(unit_of "$1")" 2>/dev/null; }
 do_uninstall() {
   systemctl --user disable --now "$(unit_of "$1")" >/dev/null 2>&1 || true
   systemctl --user reset-failed "$(unit_of "$1")" 2>/dev/null || true
-  drop_name "$1"
-  forget "$1"
+  drop_config "$1"
 }
 
 # migrate: earlier versions named units after the path below ~ and didn't
 # keep an installed list. Move those servers to full-path units, keeping
 # whether each was running and started on startup.
 migrate() {
-  local u inst rel dir was_on was_up
-  installed > /dev/null   # creates the list, or moves it from OLD_STATE
+  local u inst rel dir was_on was_up list f
+  # Lists of installed folders from earlier versions become drop-ins.
+  for list in "${OLD_LISTS[@]}"; do
+    [[ -f "$list" ]] || continue
+    while IFS= read -r dir; do
+      [[ -n "$dir" && -d "$dir" ]] && set_config "$dir"
+    done < "$list"
+    rm -f -- "$list"
+  done
+  # Drop-ins named name.conf, from before they were claude-rc's config.
+  for f in "$UNITS"/claude-rc@*.service.d/name.conf; do
+    [[ -e "$f" ]] || continue
+    mv -- "$f" "${f%/name.conf}/claude-rc.conf"
+  done
   while IFS= read -r u; do
     inst="${u#claude-rc@}"; inst="${inst%.service}"
     rel=$(systemd-escape --unescape --path "$inst" 2>/dev/null)   # /Developer/...
@@ -367,7 +388,7 @@ migrate() {
     systemctl --user is-active --quiet "$u" && was_up=1 || was_up=""
     systemctl --user disable --now "$u" >/dev/null 2>&1 || true
     systemctl --user reset-failed "$u" 2>/dev/null || true
-    is_installed "$dir" || printf '%s\n' "$dir" >> "$STATE"
+    set_config "$dir"
     if [[ -n "$was_on" ]] && ! systemctl --user enable "$(unit_of "$dir")" >/dev/null 2>&1; then
       warn "couldn't enable $(unit_of "$dir"): claude-rc enable $(label "$dir")"
     fi
@@ -430,8 +451,8 @@ choose() {
 any()         { return 0; }
 not_running() { ! active "$1"; }
 running()     { active "$1"; }
-can_enable()  { ! { enabled "$1" && active "$1"; }; }
-can_disable() { enabled "$1" || active "$1"; }
+can_enable()  { ! enabled "$1"; }
+can_disable() { enabled "$1"; }
 
 # act VERB FN "PROMPT" ON TEST FOLDER...: pick, then run FN on each folder.
 act() {
@@ -481,6 +502,7 @@ offer_linger() {
 
 cmd_install() {
   local dirs d r
+  local -a done_dirs=()
   ensure_login
 
   if (( $# )); then
@@ -516,11 +538,34 @@ cmd_install() {
         continue
       fi
     fi
-    is_installed "$d" || printf '%s\n' "$d" >> "$STATE"
-    if do_enable "$d"; then ok "installed" "$(label "$d")"
-    else warn "couldn't start $(unit_of "$d"): journalctl --user -u '$(unit_of "$d")'"; fi
+    set_config "$d"
+    ok "installed" "$(label "$d")"
+    done_dirs+=("$d")
   done <<< "$dirs"
+  (( ${#done_dirs[@]} )) || return 0
+  offer_start "${done_dirs[@]}"
   (( $# )) || offer_linger
+}
+
+# offer_start DIR...: in a terminal, offer to start the new servers now and
+# on every startup. Without one, say how.
+offer_start() {
+  local d
+  if ! [[ -t 0 ]]; then
+    printf '  %sStart them with claude-rc enable and claude-rc start.%s\n' "$DIM" "$RESET"
+    return 0
+  fi
+  printf '\n  %s? Start them now and on every startup? [Y/n] %s' "$YELLOW" "$RESET"
+  local reply=""; read -r reply || true
+  if [[ "$reply" =~ ^[Nn] ]]; then
+    printf '  %sStart them later with claude-rc enable and claude-rc start.%s\n' "$DIM" "$RESET"
+    return 0
+  fi
+  for d in "$@"; do
+    do_enable "$d" || true
+    if active "$d" || do_start "$d"; then ok "started" "$(label "$d")"
+    else warn "couldn't start $(unit_of "$d"): journalctl --user -u '$(unit_of "$d")'"; fi
+  done
 }
 
 # ── trust ─────────────────────────────────────────────────────────────────
@@ -712,15 +757,15 @@ EOF
 # zsh completion for claude-rc
 local -a cmds repos
 cmds=(
-  'install:install servers for folders that have none yet'
-  'uninstall:remove servers: stop them and forget them'
+  'install:set up servers for folders that have none yet'
+  'uninstall:remove servers: stop them and delete their config'
   'trust:trust folders: opens claude there to accept its prompt'
   "untrust:revoke Claude's trust in folders (uninstalls their server)"
-  "start:start installed servers that aren't running"
-  'stop:stop running servers'
+  "start:start servers now"
+  'stop:stop servers now'
   'restart:restart installed servers'
-  'enable:start them on startup, and start them now'
-  "disable:don't start them on startup, and stop them now"
+  'enable:start servers on every startup'
+  "disable:stop starting servers on startup"
   'status:every folder: installed, running, on startup'
   "logs:follow the servers' logs"
   'config:show the settings in use, or create your config'
@@ -771,12 +816,12 @@ esac
 
 case "$cmd" in
   install)   cmd_install "$@" ;;
-  uninstall) act "uninstalled" do_uninstall "Uninstall which servers? (stop them and forget them)" 0 any "$@" ;;
-  start)     act "started"     do_start     "Start which servers?"                                1 not_running "$@" ;;
-  stop)      act "stopped"     do_stop      "Stop which servers?"                                 0 running "$@" ;;
+  uninstall) act "uninstalled" do_uninstall "Uninstall which servers? (stop them and delete their config)" 0 any "$@" ;;
+  start)     act "started"     do_start     "Start which servers now?"                                1 not_running "$@" ;;
+  stop)      act "stopped"     do_stop      "Stop which servers now?"                                 0 running "$@" ;;
   restart)   act "restarted"   do_restart   "Restart which servers?"                              0 any "$@" ;;
-  enable)    act "enabled"     do_enable    "Enable which servers? (start on startup and now)"    1 can_enable "$@" ;;
-  disable)   act "disabled"    do_disable   "Disable which servers? (stop now and on startup)"    0 can_disable "$@" ;;
+  enable)    act "enabled"     do_enable    "Enable which servers? (start them on every startup)"    1 can_enable "$@" ;;
+  disable)   act "disabled"    do_disable   "Disable which servers? (stop starting them on startup)"    0 can_disable "$@" ;;
   trust)     cmd_trust "$@" ;;
   untrust)   cmd_untrust "$@" ;;
   status)    cmd_status "$@" ;;

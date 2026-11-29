@@ -22,36 +22,41 @@ other folder runs its sessions in place.
 
 ## ✅ Requirements
 
-- Linux with systemd (user services)
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) logged in with a
-  claude.ai account: `claude auth login`
-- bash, git and python3
+- Linux with systemd (user services).
+- The **Claude Code CLI**, `claude`:
+  [install it from code.claude.com](https://code.claude.com/docs/en/setup).
+  The Claude desktop app alone isn't enough: claude-rc runs the CLI.
+- A Claude **Pro, Max, Ultra, Team or Enterprise** plan.
+  [Remote Control](https://code.claude.com/docs/en/remote-control) doesn't
+  work with API keys, Amazon Bedrock, Google Vertex or a custom
+  `ANTHROPIC_BASE_URL`. On Team and Enterprise an Owner turns it on first.
+  `claude-rc install` logs you in if you aren't.
+- bash, git and python3.
 
 ## 🚀 Install
 
 ```bash
-git clone https://github.com/8bit-industries/claude-rc.git ~/.local/share/claude-rc
+curl -fsSL https://raw.githubusercontent.com/8bit-industries/claude-rc/main/install.sh | bash
 ```
 
-```bash
-~/.local/share/claude-rc/install.sh
-```
-
-It links `claude-rc` into `~/.local/bin` and the `claude-rc@.service` unit
-into `~/.config/systemd/user`. Both are links, so `git pull` in the checkout
-updates them.
-
-```bash
-claude-rc config init
-```
+A short wizard asks where to put the checkout (`~/.local/share/claude-rc`,
+`~/.claude-rc`, `~/Developer/claude-rc`, or a folder you type), clones it,
+links `claude-rc` into `~/.local/bin` and its unit into
+`~/.config/systemd/user`, and creates `~/.config/claude-rc/config.json` from
+[src/config.default.json](src/config.default.json). It never replaces a
+config without asking. Then edit the config and run:
 
 ```bash
 claude-rc install
 ```
 
-`config init` copies [src/config.default.json](src/config.default.json) to
-`~/.config/claude-rc/config.json`. Edit it to point at your folders, then
-`install` shows a checklist of the ones it found.
+It shows a checklist of the folders it found, sets them up and offers to
+start them.
+
+Or from a clone: `git clone https://github.com/8bit-industries/claude-rc.git`
+and run `./install.sh` in it. `./install.sh --unattended` does the same with
+no questions, for other installers, and never touches an existing config.
+The links point into the checkout, so `git pull` there updates claude-rc.
 
 ## ⚙️ Configuration
 
@@ -84,6 +89,13 @@ caches. `claude-rc config` shows the settings in use.
 
 ## 🧰 Commands
 
+Each command does one thing:
+
+- `install` / `uninstall` set up or remove a folder's server (its systemd
+  config).
+- `enable` / `disable` switch whether it starts on every startup.
+- `start` / `stop` run or stop it now.
+
 Every command that changes servers takes folder names (or a path when two
 folders share a name), `--all`, or a checklist of the folders it would
 change. Without a terminal, names or `--all` are required.
@@ -91,15 +103,15 @@ change. Without a terminal, names or `--all` are required.
 | Command | What it does |
 |---|---|
 | `claude-rc status [folder...]` | Each folder: installed, running, started on startup, path |
-| `claude-rc install [folder...]` | Installs servers for folders that have none yet |
-| `claude-rc uninstall [folder...]` | Stops servers and forgets them |
+| `claude-rc install [folder...]` | Sets up servers for folders that have none yet, then offers to start them |
+| `claude-rc uninstall [folder...]` | Stops servers and removes their config |
 | `claude-rc trust [folder...]` | Opens `claude` in each folder so you can accept its trust prompt |
 | `claude-rc untrust [folder...]` | Revokes Claude's trust in folders and uninstalls their server |
-| `claude-rc start [folder...]` | Starts installed servers that aren't running |
-| `claude-rc stop [folder...]` | Stops running servers |
+| `claude-rc start [folder...]` | Starts servers now |
+| `claude-rc stop [folder...]` | Stops servers now |
 | `claude-rc restart [folder...]` | Restarts servers, for example after `claude auth login` |
-| `claude-rc enable [folder...]` | Starts them on startup, and starts them now |
-| `claude-rc disable [folder...]` | Stops starting them on startup, and stops them now |
+| `claude-rc enable [folder...]` | Starts servers on every startup |
+| `claude-rc disable [folder...]` | Stops starting servers on startup |
 | `claude-rc logs [folder...]` | Follows their logs |
 | `claude-rc config [init]` | Shows the settings in use, or creates your config |
 | `claude-rc completions bash\|zsh` | Prints a shell completion script |
@@ -120,9 +132,10 @@ confirm, `q` to cancel.
   others. `trust` never sets the flag itself.
 - **On startup**: servers start at login, or at boot with lingering on
   (`loginctl enable-linger`); `install` offers it.
-- **State**: running and on-startup come from systemd. Which folders are
-  installed is kept in `~/.local/state/claude-rc/installed`, because systemd
-  forgets a server that's installed but disabled.
+- **State**: all of it is systemd's. A folder is installed when its unit has
+  claude-rc's drop-in, `~/.config/systemd/user/claude-rc@<path>.service.d/claude-rc.conf`
+  (which also names its session); running and on-startup are asked of
+  systemd.
 - **Giving up**: a server that fails 5 times in 10 minutes stops retrying.
 
 ## ⌨️ Shell completion
@@ -142,7 +155,7 @@ src/claude-rc            the command
 src/claude-rc@.service   the systemd user unit
 src/config.default.json  the settings used without a user config
 src/config.schema.json   the config's JSON schema
-install.sh               links the command and the unit from a checkout
+install.sh               the installer: a wizard, or --unattended
 tests/run.sh             the tests
 tests/stubs/             fake systemctl, loginctl and claude for the tests
 ```
