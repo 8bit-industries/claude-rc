@@ -657,8 +657,9 @@ startup_label() {
 # cell WIDTH TEXT [COLOUR]: TEXT padded to WIDTH characters, coloured. Pads
 # by characters rather than bytes, so ✓ and ✗ line up.
 cell() {
-  local width="$1" text="$2" pad
-  pad=$(( width - ${#text} )); (( pad > 0 )) || pad=0
+  local width="$1" text="$2" length pad
+  length="${#text}"
+  pad=$(( width - length )); (( pad > 0 )) || pad=0
   printf '%s%s%s%*s' "${3:-}" "$text" "${3:+$RESET}" "$pad" ""
 }
 yes_cell() { cell "$1" "✓${2:+ $2}" "$GREEN"; }
