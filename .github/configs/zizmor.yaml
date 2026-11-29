@@ -3,7 +3,7 @@
 # replace this file with the repository's own.
 # zizmor configuration: `scan / workflows` (.github/actions/scan-workflows).
 #
-# Infra's own, and the org default, used by any repository without its own
+# The org default, used by this repository and any other without its own
 # .github/configs/zizmor.yaml. A repository's own file replaces this one. It
 # is copied into public repositories as is, so it holds only what applies to
 # every repository; an exception for one workflow is an inline
