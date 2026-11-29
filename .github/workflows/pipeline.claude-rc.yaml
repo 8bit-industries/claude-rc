@@ -22,7 +22,7 @@ permissions:
 jobs:
   # Every file of the repository is this Pipeline's.
   detect-changes:
-    name: claude-rc
+    name: 🕹️ claude-rc
     uses: ./.github/workflows/job.detect-changes.yaml
     with:
       paths: "**"
@@ -69,7 +69,7 @@ jobs:
         run: tests/run.sh
 
   security-gate:
-    name: claude-rc
+    name: 🕹️ claude-rc
     needs: [detect-changes, scan, lint, test]
     if: always()
     uses: ./.github/workflows/job.security-gate.yaml
