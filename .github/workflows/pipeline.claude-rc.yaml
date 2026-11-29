@@ -17,7 +17,10 @@ permissions:
 
 jobs:
   # A public repository can't call another repository's private workflows,
-  # so the scan job is a copy, kept next to this file.
+  # so the scan job is a copy, kept next to this file with its actions in
+  # .github/actions, scripts and configs: one check per subject,
+  # scan / secrets, workflows, dependencies, code, iac and images (skipped:
+  # there's no image to scan).
   scan:
     uses: ./.github/workflows/job.scan.yaml
 
@@ -25,7 +28,9 @@ jobs:
     name: shellcheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: shellcheck
         run: shellcheck --severity=warning src/claude-rc tests/run.sh tests/stubs/*
       # install.sh's top half is the wizard template's library, kept byte for
@@ -38,7 +43,9 @@ jobs:
     name: tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Fakes stand in for systemctl, loginctl and claude, so the runner
       # needs no systemd user session and no Claude login.
       - name: tests
