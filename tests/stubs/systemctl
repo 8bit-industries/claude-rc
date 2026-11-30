@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#
+# A fake `systemctl --user` for the tests. A unit is active when
+# $STUB_STATE/active/<unit> exists and enabled when $STUB_STATE/enabled/<unit>
+# does; enabling also writes the default.target.wants link claude-rc reads.
+# Every call is appended to $STUB_STATE/log.
+
+set -euo pipefail
+
+now=0 args=()
+for a in "$@"; do
+  case "$a" in
+    --now) now=1 ;;
+    --user|--quiet|-q|--all|--plain|--no-legend|--no-pager) ;;
+    *) args+=("$a") ;;
+  esac
+done
+cmd="${args[0]:-}"
+units=("${args[@]:1}")
+printf '%s\n' "$cmd${units[*]:+ ${units[*]}}" >> "$STUB_STATE/log"
+
+wants="$HOME/.config/systemd/user/default.target.wants"
+case "$cmd" in
+  is-active)  [[ -f "$STUB_STATE/active/${units[0]}" ]] ;;
+  is-enabled) [[ -f "$STUB_STATE/enabled/${units[0]}" ]] ;;
+  start|restart)
+    for u in "${units[@]}"; do : > "$STUB_STATE/active/$u"; done ;;
+  stop)
+    for u in "${units[@]}"; do rm -f -- "$STUB_STATE/active/$u"; done ;;
+  enable)
+    mkdir -p "$wants"
+    for u in "${units[@]}"; do
+      : > "$STUB_STATE/enabled/$u"; : > "$wants/$u"
+      if (( now )); then : > "$STUB_STATE/active/$u"; fi
+    done ;;
+  disable)
+    for u in "${units[@]}"; do
+      rm -f -- "$STUB_STATE/enabled/$u" "$wants/$u"
+      if (( now )); then rm -f -- "$STUB_STATE/active/$u"; fi
+    done ;;
+  list-units)
+    for f in "$STUB_STATE"/active/*; do
+      [[ -e "$f" ]] && printf '%s loaded active running\n' "${f##*/}"
+    done ;;
+  reset-failed|daemon-reload) ;;
+  *) echo "fake systemctl: $cmd is not faked" >&2; exit 1 ;;
+esac

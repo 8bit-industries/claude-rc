@@ -1,0 +1,16 @@
+# shellcheck 0.11.0 configuration for `lint / shell`.
+# Docs: https://github.com/koalaman/shellcheck/wiki/Directive#shellcheckrc-file
+#
+# claude-rc's own, in place of the shared default it started from: the
+# default's two settings, plus one exception that can't go inline.
+
+# Follow `source` and `.` into the files they name, so a sourced helper's
+# functions and variables are known where they are used. A `source=` path is
+# read from the script's own directory, wherever the lint runs from.
+external-sources=true
+source-path=SCRIPTDIR
+
+# install.sh's top half is the wizard template's library, kept byte for byte,
+# so its lines can't carry a directive. SC1087 misreads its
+# `$e[Enter keeps current]` (a variable, then text) as an array index.
+disable=SC1087
