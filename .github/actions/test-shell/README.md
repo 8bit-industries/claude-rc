@@ -20,11 +20,20 @@ files finishes sooner. The tests inside one file run in order.
 > ⚠️ Fails when it finds no test to run.
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/test-shell@main
-  with:
-    # Optional. Directories or files whose tests to run, one per line: a
-    # test, a script, or a directory. Default: the whole repository.
-    paths: .
+test:
+  name: 🧪 test / 🐚 shell
+  needs: [detect-changes]
+  if: needs.detect-changes.outputs.detected == 'true'
+  runs-on: ubuntu-latest
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: 8bit-industries/actions/.github/actions/test-shell@main
+      with:
+        # Optional. Directories or files whose tests to run, one per line: a
+        # test, a script, or a directory. Default: the whole repository.
+        paths: .
 ```
 
 ## ⚙️ Configuring the tests
@@ -34,10 +43,9 @@ adds none. A repository shapes its shell tests in its pipeline and in the
 tests themselves.
 
 - **Which tests run**
-  is set in the pipeline. The shell tests are off by default: `shell: true`
-  on [job.test.yaml](../../workflows/README.md#-jobtestyaml) turns them on, and `shell-paths` limits
-  them to some directories or files. A script runs the `.bats` file beside
-  it.
+  is set in the pipeline: a job that calls this action runs them, and
+  `paths` limits them to some directories or files. A script runs the
+  `.bats` file beside it.
 - **Shared setup**
   goes in a helper of the repository's own, such as `tests/helper.bash`,
   that every test file loads. Variables Bats reads go there too, such as

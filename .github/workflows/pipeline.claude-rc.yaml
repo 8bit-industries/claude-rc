@@ -48,12 +48,15 @@ jobs:
   # HOME with fakes for systemctl, loginctl and claude, so the runner needs
   # no systemd user session and no Claude login.
   test:
-    name: 🧪 test
+    name: 🧪 test / 🐚 shell
     needs: [detect-changes]
     if: needs.detect-changes.outputs.detected == 'true'
-    uses: ./.github/workflows/job.test.yaml
-    with:
-      shell: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-shell
 
   security-gate:
     name: 🕹️ claude-rc
