@@ -9,33 +9,33 @@
 #
 # bats-core publishes no release asset to checksum, so it is fetched at a
 # pinned commit: a commit id is its own checksum. The pin is BATS_VERSION and
-# BATS_COMMIT under `env:` on the 'Install bats' step of
-# .github/workflows/pipeline.claude-rc.yaml. The Pipeline passes them in; on a
-# machine nothing does, and they are read from that file.
+# BATS_COMMIT under `env:` on the 'Prepare' step of
+# .github/actions/test-shell/action.yml, the action the Pipeline runs the
+# tests with. Unless the environment sets them, they are read from that file.
 set -euo pipefail
 
 # ── parameters ──────────────────────────────────────────────────────────────
-# Everything this script reads from the environment: what the Pipeline's
-# 'Install bats' step passes in through env:, and the runner's own variables.
-bats_version=${BATS_VERSION-}  # pinned bats-core release; read from the Pipeline when unset
-bats_commit=${BATS_COMMIT-}    # the commit of that release; read from the Pipeline when unset
+# Everything this script reads from the environment: a pin to use instead of
+# test-shell's, and the runner's own variables.
+bats_version=${BATS_VERSION-}  # pinned bats-core release; read from test-shell when unset
+bats_commit=${BATS_COMMIT-}    # the commit of that release; read from test-shell when unset
 github_path=${GITHUB_PATH-}    # file whose lines later steps get on their PATH; unset on a machine
 
 die() { printf '%s\n' "$1" >&2; exit 1; }
 
 # ── pin ─────────────────────────────────────────────────────────────────────
 # From the environment, otherwise the first `NAME: value` line of that name
-# in the Pipeline. Read with sed: a machine need not have yq.
-pipeline="$(cd "$(dirname "$0")/.." && pwd)/.github/workflows/pipeline.claude-rc.yaml"
+# in test-shell's action.yml. Read with sed: a machine need not have yq.
+pin_file="$(cd "$(dirname "$0")/.." && pwd)/.github/actions/test-shell/action.yml"
 pinned() {
-  [ -f "$pipeline" ] || return 0
-  sed -nE "/^[[:space:]]*$1:/{s/^[[:space:]]*$1:[[:space:]]*[\"']?([^\"'[:space:]#]*).*/\1/p;q}" "$pipeline"
+  [ -f "$pin_file" ] || return 0
+  sed -nE "/^[[:space:]]*$1:/{s/^[[:space:]]*$1:[[:space:]]*[\"']?([^\"'[:space:]#]*).*/\1/p;q}" "$pin_file"
 }
 if [ -z "$bats_version" ]; then bats_version=$(pinned BATS_VERSION); fi
 if [ -z "$bats_commit" ]; then bats_commit=$(pinned BATS_COMMIT); fi
-[ -n "$bats_version" ] || die "no BATS_VERSION in the environment or in ${pipeline}"
+[ -n "$bats_version" ] || die "no BATS_VERSION in the environment or in ${pin_file}"
 [[ "$bats_commit" =~ ^[0-9a-f]{40}$ ]] \
-  || die "BATS_COMMIT must be a 40-character commit id, in the environment or in ${pipeline}; got '${bats_commit}'"
+  || die "BATS_COMMIT must be a 40-character commit id, in the environment or in ${pin_file}; got '${bats_commit}'"
 
 # ── arguments ───────────────────────────────────────────────────────────────
 case "${1-}" in

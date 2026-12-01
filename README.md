@@ -204,7 +204,8 @@ whose name contains `trust`.
 > your `PATH`. With another version of bats, `tests/run.sh` warns and runs
 > the tests anyway.
 
-Every pull request runs these tests, lints the workflows and shell scripts,
-and scans for secrets and insecure code. The linter's settings are in
+Every pull request runs these tests, lints the workflows, shell scripts and
+documentation, and scans for secrets, vulnerable dependencies and insecure
+code. The linter's settings are in
 [.github/configs/shell-linter.rc](.github/configs/shell-linter.rc), for
 [ShellCheck](https://www.shellcheck.net).
