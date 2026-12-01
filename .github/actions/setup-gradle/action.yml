@@ -1,0 +1,33 @@
+# Copy of the 8bit-industries shared action setup-gradle.
+# Do not edit it here: change the source and copy it again.
+name: Setup Gradle
+description: >-
+  Install a JDK and prepare the Gradle wrapper of the checked-out project,
+  with dependency and build caching. Nothing here is Android-specific: it
+  serves any Gradle build (JVM, Kotlin, Android). Needs a checkout of the
+  project first.
+
+inputs:
+  java-version:
+    description: JDK major version to install.
+    required: false
+    default: "17"
+  java-distribution:
+    description: JDK distribution, as understood by actions/setup-java.
+    required: false
+    default: temurin
+
+runs:
+  using: composite
+  steps:
+    - name: Setup JDK
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: ${{ inputs.java-distribution }}
+        java-version: ${{ inputs.java-version }}
+
+    # Validates the wrapper jar's checksum, and caches the Gradle user home.
+    # The cache is written from the default branch only and read everywhere
+    # else, so a pull request cannot poison the cache a release build reads.
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
