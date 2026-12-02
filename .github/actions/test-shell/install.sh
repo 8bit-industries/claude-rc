@@ -26,6 +26,14 @@ install_dir=${INSTALL_DIR:-$runner_temp/$(basename "$action_path").install}
 
 die() { printf '%s\n' "$1" >&2; exit 1; }
 
+# ── git ─────────────────────────────────────────────────────────────────────
+# bats-core is fetched into a repository of its own, whatever a git hook
+# hands down: its GIT_DIR, GIT_INDEX_FILE and the rest would override
+# `git -C` and point at the repository being committed. The settings of
+# `git -c` stay.
+mapfile -t git_local < <(git rev-parse --local-env-vars | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)')
+unset "${git_local[@]}" git_local
+
 # ── needed ──────────────────────────────────────────────────────────────────
 # Nothing to do without a test to run. Each tool is left alone below when
 # the pinned release is already where it would go: on a machine, from an
