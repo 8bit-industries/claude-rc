@@ -24,6 +24,12 @@ mkdir -p "$HOME" "$STUB_STATE/active" "$STUB_STATE/enabled"
 unset XDG_CONFIG_HOME XDG_STATE_HOME CLAUDE_RC_CONFIG STUB_LOGGED_OUT STUB_LINGER STUB_ACCEPT_TRUST
 export PATH="$REPO_ROOT/tests/stubs:$PATH"
 
+# None of git's repository variables. A git hook sets them (the pre-commit
+# hooks keep GIT_INDEX_FILE), and the git the installer runs on a clone of
+# its own would then read and write the index of the commit being made.
+mapfile -t git_local < <(git rev-parse --local-env-vars | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)')
+unset "${git_local[@]}" git_local
+
 # ── running ─────────────────────────────────────────────────────────────────
 
 # rc <arg>...: claude-rc with no terminal. bats' $output and $status hold
@@ -39,7 +45,8 @@ rc_tty() {
 }
 
 # tty_run <input> <command>: a shell command in a pseudo-terminal, typing the
-# input, with escape codes stripped from $output. A pseudo-terminal doesn't
+# input, with escape codes stripped from $output (tput's too: in a colour
+# terminal, sgr0 starts with a character-set switch, ESC ( B). A pseudo-terminal doesn't
 # pass on end-of-input, so a prompt the input doesn't answer would wait for
 # ever: the run is cut off after 30 seconds instead. Its exit code is not
 # kept: `script` reports its own.
@@ -49,7 +56,7 @@ tty_run() {
   # shellcheck disable=SC2034
   output=$( { sleep 1; printf '%b' "$input"; sleep 1; } \
     | timeout 30 script -qec "stty cols 200 rows 40; $cmd" /dev/null 2>&1 \
-    | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\r//g')
+    | sed -e 's/\x1b\[[0-9;?]*[A-Za-z]//g' -e 's/\x1b[()][0-9A-Za-z]//g' -e 's/\r//g')
   # shellcheck disable=SC2034
   status=0
 }
