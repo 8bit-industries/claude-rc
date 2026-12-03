@@ -30,25 +30,28 @@ else
   BOLD="" DIM="" RESET="" BLUE="" GREEN="" AMBER="" ERROR=""
 fi
 
-note()  { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
-warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
 # error goes to stderr, so it is in colour only when stderr is a terminal too.
 error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+
+# This script's own: note and warn on stderr, next to error, and like error in
+# colour only when stderr is a terminal too.
+note_err() { local c=""; if [[ -t 2 ]]; then c=$DIM; fi; printf '  %s%s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+warn_err() { local c=""; if [[ -t 2 ]]; then c=$AMBER; fi; printf '  %s⚠️  %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 
 # ── bats ────────────────────────────────────────────────────────────────────
 # Missing is an error that says how to get it. Another version than the
 # Pipeline's only warns: the tests may still pass, the Pipeline decides.
 if ! command -v bats > /dev/null; then
   error "bats not installed: install the pinned release with"
-  note "tests/install-bats.sh ~/.local" >&2
-  note "then put ~/.local/bin on your PATH" >&2
+  note_err "tests/install-bats.sh ~/.local"
+  note_err "then put ~/.local/bin on your PATH"
   exit 1
 fi
 pinned=$("$here/install-bats.sh" --version)
 installed=$(bats --version)
 installed=${installed#Bats }
 if [ "$installed" != "$pinned" ]; then
-  warn "bats ${installed} here, the Pipeline runs ${pinned}: tests/install-bats.sh installs it" >&2
+  warn_err "bats ${installed} here, the Pipeline runs ${pinned}: tests/install-bats.sh installs it"
 fi
 
 # ── run ─────────────────────────────────────────────────────────────────────
