@@ -32,7 +32,8 @@ fi
 
 note()  { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
-error() { printf '  %s❌ %s%s\n' "$ERROR" "$1" "$RESET" >&2; }
+# error goes to stderr, so it is in colour only when stderr is a terminal too.
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 
 # ── bats ────────────────────────────────────────────────────────────────────
 # Missing is an error that says how to get it. Another version than the
