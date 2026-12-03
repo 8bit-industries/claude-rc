@@ -125,8 +125,16 @@ width_of() {
 
 # tool_start <tool>: a line opening the tool's own output, after a blank
 # line, as `── <tool> ───…`; tool_end: the line closing it. Both are as wide
-# as rule_width, so the two frame what the tool printed.
+# as rule_width, so the two frame what the tool printed. On a terminal
+# narrower than that, they fit it, so they don't wrap.
 rule_width=72
+if [ -t 1 ]; then
+  # The terminal's own width, from stty, which needs no TERM; tput as a
+  # fallback, then 80.
+  _box_cols=$(stty size 2>/dev/null < /dev/tty | cut -d' ' -f2)
+  [ -n "$_box_cols" ] || _box_cols=$(tput cols 2>/dev/null || echo 80)
+  if [ "$((_box_cols - 2))" -lt "$rule_width" ]; then rule_width=$((_box_cols - 2)); fi
+fi
 tool_start() {
   local text="── $1 " rule width
   width=$(width_of "$text")
@@ -382,6 +390,7 @@ open_url() {
 }
 
 # ── flow ──────────────────────────────────────────────────────────────────
+
 ARGS=()          # what parse_flags left: the script's own arguments
 _STAGE_INDEX=0
 
@@ -470,7 +479,7 @@ intro() {
 }
 
 # stage "Title": a new screen. The box with the stage's number and title.
-SECTION=""
+SECTION=""       # the stage now running: record files under it
 stage() {
   _clear
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
@@ -491,12 +500,13 @@ SUMMARY_ITEMS=()    # "stage<TAB>what<TAB>where"
 
 # record WHAT WHERE: one line of 📋 Summary, under the current stage.
 record() {
-  local s known=0
+  local s key known=0
+  key="$(emoji_of "$SECTION") $SECTION"
   for s in "${SUMMARY_SECTIONS[@]}"; do
-    if [[ "$s" == "$SECTION" ]]; then known=1; break; fi
+    if [[ "$s" == "$key" ]]; then known=1; break; fi
   done
-  (( known )) || SUMMARY_SECTIONS+=("$SECTION")
-  SUMMARY_ITEMS+=("$SECTION"$'\t'"$1"$'\t'"${2/#$HOME/\~}")
+  (( known )) || SUMMARY_SECTIONS+=("$key")
+  SUMMARY_ITEMS+=("$key"$'\t'"$1"$'\t'"${2/#$HOME/\~}")
 }
 
 # summary: what each stage recorded, grouped per stage in the order they ran.
@@ -508,7 +518,7 @@ summary() {
       IFS=$'\t' read -r s what where <<<"$item"
       if [[ "$s" == "$sec" && ${#what} -gt $width ]]; then width=${#what}; fi
     done
-    tool_start "$(emoji_of "$sec") $sec"
+    tool_start "$sec"
     for item in "${SUMMARY_ITEMS[@]}"; do
       IFS=$'\t' read -r s what where <<<"$item"
       [[ "$s" == "$sec" ]] || continue
@@ -682,9 +692,9 @@ start "$@"
 
 DIR=$(here)
 if [[ -n "$DIR" ]]; then
-  STAGES=("🧰|Prerequisites" "🔗|Link")
+  STAGES=("🧰|Prerequisites" "🔗|Links")
 else
-  STAGES=("🧰|Prerequisites" "📍|Location" "⬇️|Download" "🔗|Link")
+  STAGES=("🧰|Prerequisites" "📍|Location" "⬇️|Download" "🔗|Links")
 fi
 
 intro "Downloads claude-rc and installs it and its systemd user unit." \
@@ -708,7 +718,7 @@ if [[ ${#STAGES[@]} -eq 4 ]]; then
   done_stage
 fi
 
-stage "Link"
+stage "Links"
 plan "Links claude-rc into $(tilde "$BIN") and its unit into $(tilde "$UNITS")."
 link "$DIR"
 done_stage

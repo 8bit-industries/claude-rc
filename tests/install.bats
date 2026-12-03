@@ -73,7 +73,7 @@ setup() { load helper; }
   local cmd; printf -v cmd 'bash %q' "$REPO_ROOT/install.sh"
   tty_run '\r\r\r' "$cmd"
   has "CLAUDE-RC INSTALLER · stage 2/2"
-  has "Link"
+  has "Links"
   lacks "Location"
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$REPO_ROOT/src/claude-rc" ]] || fail "not linked from this checkout"
 }
