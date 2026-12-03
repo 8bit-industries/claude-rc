@@ -15,6 +15,7 @@ itself.
 
 - [Requirements](#-requirements)
 - [Getting started](#-getting-started)
+  - [Update](#update)
 - [Usage](#-usage)
 - [How it works](#-how-it-works)
 - [Shell completion](#️-shell-completion)
@@ -56,22 +57,46 @@ itself.
 curl -fsSL https://raw.githubusercontent.com/8bit-industries/claude-rc/main/install.sh | bash
 ```
 
-The installer guides you through two steps:
+The installer shows one screen per stage and ends with a summary of what it
+checked and linked, and where:
 
-1. **Location:**
+1. **Prerequisites:**
+   it checks for systemd, python3, git and the Claude Code command-line tool.
+2. **Location:**
    it asks where to keep claude-rc (`~/.local/share/claude-rc`,
-   `~/.claude-rc`, `~/Developer/claude-rc`, or a folder you type) and
-   downloads it there.
-2. **Command and service:**
+   `~/.claude-rc`, `~/Developer/claude-rc`, or a folder you type).
+3. **Download:** it clones claude-rc there.
+4. **Link:**
    it links `claude-rc` into `~/.local/bin` and its service into
    `~/.config/systemd/user`.
 
 Then serve a folder: `cd` into it and run `claude-rc install`.
 
-To install from a clone instead, run `./install.sh` in it.
-`./install.sh --yes` (or `-y`) does the same without questions, for other
-installers. The links point into the clone, so `git pull` there updates
-claude-rc.
+To install from a clone instead, run `./install.sh` in it: it skips Location
+and Download.
+
+| Flag | What it does |
+|---|---|
+| `-y`, `--yes` | Takes every default without asking, and runs without a terminal |
+| `-h`, `--help` | Shows the flags |
+
+Piped from curl, the flags go after `bash -s --`.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/8bit-industries/claude-rc/main/install.sh | bash -s -- --yes
+```
+
+---
+
+### Update
+
+```bash
+claude-rc update
+```
+
+`claude-rc update` pulls the clone the links point into and reloads systemd.
+It then offers to restart the running servers, so they use the new version;
+`claude-rc update --yes` restarts them without asking.
 
 > ⚠️ Servers set up by a version that read `~/.config/claude-rc/config.json`
 > may not be listed by `claude-rc status`, yet systemd keeps starting them.
@@ -80,6 +105,8 @@ claude-rc.
 > `claude-rc install` in each folder again.
 
 > ℹ️ The old `~/.config/claude-rc/config.json` is no longer read. Delete it.
+
+---
 
 ## 🧰 Usage
 
@@ -120,6 +147,7 @@ servers. It takes their folder names (or a path when two share a name),
 | `claude-rc disable [folder...]` | Stops starting servers on startup |
 | `claude-rc status [folder...]` | Shows each installed server: running, started on startup, path |
 | `claude-rc logs [folder...]` | Follows the servers' logs |
+| `claude-rc update [--yes]` | Updates claude-rc, reloads systemd and restarts the running servers |
 | `claude-rc completions bash\|zsh` | Prints a shell completion script |
 | `claude-rc --help` | Lists every command |
 

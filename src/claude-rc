@@ -16,6 +16,7 @@
 #   disable [folder...]     stop starting servers on startup
 #   status [folder...]      the installed servers: running, on startup
 #   logs [folder...]        follow the servers' logs
+#   update [--yes]          update claude-rc's checkout, then restart running servers
 #   completions bash|zsh    print a shell completion script
 #
 #   --all  skip the checklist and take every installed server it applies to
@@ -523,6 +524,51 @@ cmd_logs() {
   exec journalctl --user "${args[@]}" -f -o cat
 }
 
+# ── update ────────────────────────────────────────────────────────────────
+
+# cmd_update: pull the checkout this command is linked from, reload systemd
+# so a changed unit takes effect, and restart the running servers: asked in
+# a terminal, at once with --yes (or --all), and only said otherwise.
+cmd_update() {
+  local checkout old new d reply=""
+  local -a up=()
+  checkout=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)
+  [[ -e "$checkout/.git" ]] || die "$(tilde "$checkout") is not a git checkout: run the installer again"
+  # The checkout is a repository of its own, whatever a git hook hands down.
+  # shellcheck disable=SC2046  # one variable name per line
+  unset $(git rev-parse --local-env-vars 2>/dev/null | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)') 2>/dev/null || true
+  old=$(git -C "$checkout" rev-parse --short HEAD)
+  git -C "$checkout" pull --quiet --ff-only \
+    || die "couldn't update $(tilde "$checkout"): commit or stash your changes there, then run claude-rc update again"
+  new=$(git -C "$checkout" rev-parse --short HEAD)
+  if [[ "$old" == "$new" ]]; then
+    printf '  %s%s is already up to date (%s)%s\n' "$DIM" "$(tilde "$checkout")" "$new" "$RESET"
+  else
+    ok "updated" "$(tilde "$checkout") $old..$new"
+  fi
+  systemctl --user daemon-reload
+  while IFS= read -r d; do
+    [[ -n "$d" ]] && active "$d" && up+=("$d")
+  done < <(installed)
+  (( ${#up[@]} )) || return 0
+  if [[ -z "$ALL" ]]; then
+    if ! [[ -t 0 ]]; then
+      printf '  %sRestart the running servers to use it: claude-rc restart --all%s\n' "$DIM" "$RESET"
+      return 0
+    fi
+    printf '\n  %s? Restart the %d running servers now? [Y/n] %s' "$YELLOW" "${#up[@]}" "$RESET"
+    read -r reply || true
+    if [[ "$reply" =~ ^[Nn] ]]; then
+      printf '  %sRestart them later with claude-rc restart --all.%s\n' "$DIM" "$RESET"
+      return 0
+    fi
+  fi
+  for d in "${up[@]}"; do
+    if do_restart "$d"; then ok "restarted" "$(label "$d")"
+    else warn "couldn't restart $(unit_of "$d"): journalctl --user -u '$(unit_of "$d")'"; fi
+  done
+}
+
 # ── completion ────────────────────────────────────────────────────────────
 
 # cmd_complete CMD: the installed folders CMD applies to, for shell
@@ -556,10 +602,11 @@ cmd_completion() {
 _claude_rc() {
   local cur=${COMP_WORDS[COMP_CWORD]} cmd=${COMP_WORDS[1]-} w
   if (( COMP_CWORD == 1 )); then
-    COMPREPLY=($(compgen -W "install uninstall trust untrust start stop restart enable disable status logs completions --help" -- "$cur"))
+    COMPREPLY=($(compgen -W "install uninstall trust untrust start stop restart enable disable status logs update completions --help" -- "$cur"))
     return
   fi
   case $cmd in
+    update) (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "--yes" -- "$cur")); return ;;
     completions|completion) (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "bash zsh" -- "$cur")); return ;;
     install|trust|untrust) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null; return ;;
     help|--help|-h) return ;;
@@ -590,6 +637,7 @@ cmds=(
   'disable:stop starting servers on startup'
   'status:the installed servers: running, on startup'
   "logs:follow the servers' logs"
+  "update:update claude-rc's checkout, then restart running servers"
   'completions:print a shell completion script'
 )
 if (( CURRENT == 2 )); then
@@ -597,6 +645,7 @@ if (( CURRENT == 2 )); then
   return
 fi
 case $words[2] in
+  update) (( CURRENT == 3 )) && _values 'option' --yes; return ;;
   completions|completion) (( CURRENT == 3 )) && _values 'shell' bash zsh; return ;;
   install|trust|untrust) _files -/; return ;;
   help|--help|-h) return ;;
@@ -621,11 +670,13 @@ case "$cmd" in
   help|-h|--help) help; exit 0 ;;
   completions|completion) cmd_completion "$@"; exit ;;
   __complete) cmd_complete "$@"; exit ;;
-  install|uninstall|trust|untrust|start|stop|restart|enable|disable|status|logs) ;;
+  install|uninstall|trust|untrust|start|stop|restart|enable|disable|status|logs|update) ;;
   *) printf 'claude-rc: unknown command %s\n' "$cmd" >&2; usage; exit 1 ;;
 esac
 args=()
-for a in "$@"; do [[ "$a" == --all ]] && ALL=1 || args+=("$a"); done
+for a in "$@"; do
+  if [[ "$a" == --all || ( "$cmd" == update && ( "$a" == --yes || "$a" == -y ) ) ]]; then ALL=1; else args+=("$a"); fi
+done
 set -- ${args[@]+"${args[@]}"}
 
 case "$cmd" in
@@ -640,4 +691,5 @@ case "$cmd" in
   untrust)   cmd_untrust "$@" ;;
   status)    cmd_status "$@" ;;
   logs)      cmd_logs "$@" ;;
+  update)    cmd_update "$@" ;;
 esac

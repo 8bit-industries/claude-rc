@@ -198,16 +198,16 @@ finish() {
 # the whole file before the first prompt, so an edit mid-run can't break it.
 # ──────────────────────────────────────────────────────────────────────────
 
+# Helpers for this wizard (below the marker, so the library stays untouched).
+# They follow 8bit-industries/dotfiles' installer, so both read alike.
+
 # claude-rc's installer. Run it from a checkout (./install.sh), or straight
 # from GitHub, which asks where to put the checkout:
 #
 #   curl -fsSL https://raw.githubusercontent.com/8bit-industries/claude-rc/main/install.sh | bash
 #
-# claude-rc and its systemd unit are links into the checkout, so `git pull`
-# there updates them. Safe to run again.
-#
-#   -y, --yes  no stages and no prompts, for other installers: use this
-#              checkout (or clone to $CLAUDE_RC_DIR) and link.
+# claude-rc and its systemd unit are links into the checkout; claude-rc update
+# pulls it. Safe to run again. Flags (after bash -s --, when piped): see usage.
 #
 #   CLAUDE_RC_DIR   where to put the checkout (skips the question)
 #   CLAUDE_RC_REPO  the repository to clone (default: GitHub)
@@ -220,20 +220,249 @@ BIN="$HOME/.local/bin"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 DEFAULT_DIR="$HOME/.local/share/claude-rc"
 SETUP_URL="https://code.claude.com/docs/en/setup"
+YES=0   # --yes: every question takes its default
+DIR=""  # the checkout the links point into
+
+usage() {
+  cat <<'EOF_USAGE'
+Usage: install.sh [-y | --yes] [-h | --help]
+
+  -y, --yes    Take every default without asking: the checkout goes to
+               $CLAUDE_RC_DIR, or ~/.local/share/claude-rc. Runs without a
+               terminal too, for other installers.
+  -h, --help   Show this help.
+
+  CLAUDE_RC_DIR   Where to put the checkout, run from GitHub (skips the
+                  question).
+  CLAUDE_RC_REPO  The repository to clone (default: GitHub).
+EOF_USAGE
+}
+
+# parse_flags "$@": sets YES, or explains and exits.
+parse_flags() {
+  while (( $# )); do
+    case "$1" in
+      -y | --yes) YES=1 ;;
+      -h | --help) usage; exit 0 ;;
+      *) echo "install.sh: unknown flag $1" >&2; usage >&2; exit 2 ;;
+    esac
+    shift
+  done
+}
+
+# warn replaces the library's: the warning emoji, not the plain sign, so a
+# warning stands out.
+warn() { printf '  %s⚠️  %s%s\n' "$YELLOW" "$1" "$RESET"; }
+
+# ask replaces the library's: a question reads as the others, blue after ❔.
+ask() {
+  local key="$1" prompt="$2" current input s=$'\001' e=$'\002' p rc=0
+  current=$(_existing "$key" || true)
+  # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
+  p="  $s$BLUE$e❔ $prompt$s$RESET$e "
+  [[ -n "$current" ]] && p+="$s$DIM${e}[Enter keeps current]$s$RESET$e "
+  read -e -r -p "$p" input || rc=1
+  if (( rc )) && [[ -z "$input" ]]; then return 1; fi
+  [[ -z "$input" && -n "$current" ]] && input="$current"
+  printf -v "$key" '%s' "$input"
+}
+
+# With --yes, the library's prompts take their default: pause goes on.
+pause() {
+  if (( YES )); then return; fi
+  printf '  %s%s%s ' "$DIM" "${1:-Press Enter to continue}" "$RESET"
+  read -r _ || true
+}
+
+# ── what went where: the closing summary ─────────────────────────────────
+# Each stage records what it checked or linked, and where; finish lists it
+# grouped per stage.
+SECTION=""          # the stage now running: set by section
+SUMMARY_SECTIONS=() # the stages that recorded something, in order
+SUMMARY_ITEMS=()    # "stage<TAB>what<TAB>where"
+
+section() { SECTION="$1"; }
+
+# record WHAT WHERE: one line of the closing summary, under the current stage.
+record() {
+  local s known=0
+  for s in "${SUMMARY_SECTIONS[@]}"; do
+    if [[ "$s" == "$SECTION" ]]; then known=1; break; fi
+  done
+  (( known )) || SUMMARY_SECTIONS+=("$SECTION")
+  SUMMARY_ITEMS+=("$SECTION"$'\t'"$1"$'\t'"${2/#$HOME/\~}")
+}
+
+done_stage() {
+  printf '\n'
+  pause "Press Enter for the next stage"
+}
 
 tilde() { printf '%s' "${1/#$HOME/\~}"; }
-done_stage() { printf '\n'; pause "Press Enter for the next stage"; }
 
-# intro: the opening frame. The library's `banner` talks about driving a
-# browser, which this installer doesn't do, so it says what it does instead.
+# ── the 8bit box ──────────────────────────────────────────────────────────
+# box, width_of, tool_start and tool_end are copied from 8bit-industries/actions,
+# .github/scripts/box.sh, the box of every 8bit action's log: change them
+# there and copy them again.
+
+# box <line> <line> <line> [<line> ...]: the box, sized to its longest line,
+# the logo on the left and vertically centred beside the lines, after a
+# blank line that sets it apart from what came before.
+#
+# The logo is five pixel rows of five, drawn two pixel rows to a line of
+# text with half blocks (▀ ▄ █), so it can sit half a line lower: centred
+# to within half a pixel whatever the number of lines. Three lines draw it
+# at the top, as  █▀█ / ██▀██ / ▀▀▀▀▀.
+box() {
+  local pixels=(01110 01010 11111 11011 11111)
+  local rows=$(($# > 3 ? $# : 3)) width=0 line rule i pad len mark
+  local offset top bottom x t b
+  for line in "$@"; do
+    len=$(width_of "$line")
+    if [ "$len" -gt "$width" ]; then width=$len; fi
+  done
+  # Blank pixel rows above the logo: half of what the lines leave over.
+  offset=$(((rows * 2 - ${#pixels[@]}) / 2))
+  printf -v rule '%*s' $((width + 11)) ''
+  printf '\n╭%s╮\n' "${rule// /─}"
+  for ((i = 0; i < rows; i++)); do
+    top=$((i * 2 - offset)) bottom=$((i * 2 + 1 - offset)) mark=""
+    for ((x = 0; x < 5; x++)); do
+      t=0 b=0
+      if [ "$top" -ge 0 ] && [ "$top" -lt "${#pixels[@]}" ]; then t=${pixels[top]:x:1}; fi
+      if [ "$bottom" -ge 0 ] && [ "$bottom" -lt "${#pixels[@]}" ]; then b=${pixels[bottom]:x:1}; fi
+      case "$t$b" in
+        11) mark+="█" ;;
+        10) mark+="▀" ;;
+        01) mark+="▄" ;;
+        *) mark+=" " ;;
+      esac
+    done
+    line="${*:i+1:1}"
+    len=$(width_of "$line")
+    pad=$((width - len))
+    printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
+  done
+  printf '╰%s╯\n' "${rule// /─}"
+}
+
+# width_of <text>: how many columns the text takes in a terminal. An emoji
+# (U+1F000 and up, such as the one before each title) takes two, as does a
+# character a variation selector turns into one (⚙️); a zero-width joiner
+# takes none, anything else one. An emoji drawn with a variation selector
+# (🕵️ 🕸️ 🏗️ ⚙️) is two columns in most terminals but one in some, where its
+# box's border is a column off.
+width_of() {
+  local text=$1 i code n=0 last=0
+  for ((i = 0; i < ${#text}; i++)); do
+    printf -v code '%d' "'${text:i:1}"
+    if [ "$code" -ge 126976 ]; then
+      n=$((n + 2)) last=2
+    elif [ "$code" -eq 65039 ]; then
+      # A variation selector draws the character before it as an emoji, two
+      # columns wide (⚙️ is ⚙ with one).
+      if [ "$last" -eq 1 ]; then n=$((n + 1)); fi
+      last=0
+    elif [ "$code" -eq 8205 ]; then
+      last=0
+    else
+      n=$((n + 1)) last=1
+    fi
+  done
+  printf '%s' "$n"
+}
+
+# tool_start <tool>: a line opening the tool's own output, after a blank
+# line, as `── <tool> ───…`; tool_end: the line closing it. Both are as wide
+# as rule_width, so the two frame what the tool printed.
+rule_width=72
+tool_start() {
+  local text="── $1 " rule width
+  width=$(width_of "$text")
+  printf -v rule '%*s' $((rule_width - width)) ''
+  printf '\n%s%s\n' "$text" "${rule// /─}"
+}
+tool_end() {
+  local rule
+  printf -v rule '%*s' "$rule_width" ''
+  printf '%s\n' "${rule// /─}"
+}
+
+# stage "Name" replaces the library's: each stage opens with the 8bit box.
+stage() {
+  _clear
+  _STAGE_INDEX=$((_STAGE_INDEX + 1))
+  box "8bit industries" "🕹️ CLAUDE-RC · stage $_STAGE_INDEX/$TOTAL_STAGES" "$1"
+  printf '\n'
+}
+
+# plan "line" ...: what a stage will do, one short line each.
+plan() {
+  local line
+  for line in "$@"; do step "$line"; done
+  printf '\n'
+}
+
+# intro: the opening frame, in place of the library's banner, which talks
+# about driving a browser.
 intro() {
   _clear
-  printf '\n%s%s  🤖🕹️ claude-rc install%s\n' "$BOLD" "$BLUE" "$RESET"
-  printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
-  printf '%s  Gets claude-rc and links it and its systemd unit.\n' "$DIM"
-  printf '  Nothing starts until you run claude-rc install in a folder. Stop any\n'
-  printf '  time with Ctrl-C; running it again is safe.%s\n' "$RESET"
+  box "8bit industries" "🕹️ CLAUDE-RC INSTALLER" "$TOTAL_STAGES stages · one screen each" "stop any time with Ctrl-C; running it again is safe"
+  printf '\n'
+  plan "Gets claude-rc and links it and its systemd user unit." \
+    "Nothing starts until you run claude-rc install in a folder."
   pause "Ready to start?"
+}
+
+# finish replaces the library's: a result box, the summary, what is left to
+# do, then what to run next.
+finish() {
+  _clear
+  local result="✔ done · $TOTAL_STAGES stages" s
+  if (( ${#SKIPPED[@]} )); then result="$result · ${#SKIPPED[@]} skipped"; fi
+  box "8bit industries" "🕹️ CLAUDE-RC INSTALLER" "$result"
+  printf '\n'
+  note "linked into $(tilde "$DIR")"
+  summary
+  if (( ${#SKIPPED[@]} )); then
+    printf '\n'; warn "still to do by hand:"
+    for s in "${SKIPPED[@]}"; do note "  - $s"; done
+  fi
+  printf '\n'
+  step "Serve a folder: cd into it and run claude-rc install."
+  step "Update later with claude-rc update; claude-rc --help lists every command."
+  printf '\n  %s%s✔ Done%s\n\n' "$BOLD" "$GREEN" "$RESET"
+}
+
+# emoji_of "stage title": the emoji before the stage's heading in summary.
+emoji_of() {
+  case "$1" in
+    Prerequisites*) printf '🧰' ;;
+    Location*) printf '📍' ;;
+    Download*) printf '⬇️' ;;
+    Link*) printf '🔗' ;;
+    *) printf '•' ;;
+  esac
+}
+
+# summary: what each stage checked or linked, and where, grouped per stage
+# in the order they ran.
+summary() {
+  local sec item s what where width
+  for sec in "${SUMMARY_SECTIONS[@]}"; do
+    width=0
+    for item in "${SUMMARY_ITEMS[@]}"; do
+      IFS=$'\t' read -r s what where <<<"$item"
+      if [[ "$s" == "$sec" && ${#what} -gt $width ]]; then width=${#what}; fi
+    done
+    tool_start "$(emoji_of "$sec") $sec"
+    for item in "${SUMMARY_ITEMS[@]}"; do
+      IFS=$'\t' read -r s what where <<<"$item"
+      [[ "$s" == "$sec" ]] || continue
+      printf '  %-*s  %s→%s %s\n' "$width" "$what" "$DIM" "$RESET" "$where"
+    done
+    tool_end
+  done
 }
 
 # here: the checkout this script runs from. Empty under `curl | bash`, where
@@ -248,10 +477,11 @@ here() {
 
 # check_tools: report what claude-rc needs; the missing ones go to SKIPPED.
 check_tools() {
-  local tool
+  local tool where
   for tool in systemctl systemd-escape python3 git claude; do
-    if command -v "$tool" >/dev/null 2>&1; then
+    if where=$(command -v "$tool" 2>/dev/null); then
       printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$tool"
+      record "$tool" "$where"
     elif [[ "$tool" == claude ]]; then
       warn "claude not found: install the Claude Code CLI from $SETUP_URL"
       SKIPPED+=("Claude Code CLI: install it from $SETUP_URL (the desktop app alone isn't enough)")
@@ -276,6 +506,7 @@ fetch() {
   if [[ -d "$dir/.git" ]]; then
     git -C "$dir" pull --quiet --ff-only
     printf '  %s✓ updated%s %s\n' "$GREEN" "$RESET" "$(tilde "$dir")"
+    record "updated" "$dir"
   else
     if [[ -e "$dir" && -n "$(ls -A "$dir" 2>/dev/null)" ]]; then
       warn "$(tilde "$dir") exists and isn't a claude-rc checkout"
@@ -284,6 +515,7 @@ fetch() {
     mkdir -p "$(dirname "$dir")"
     git clone --quiet "$REPO_URL" "$dir"
     printf '  %s✓ cloned%s claude-rc → %s\n' "$GREEN" "$RESET" "$(tilde "$dir")"
+    record "cloned" "$dir"
   fi
 }
 
@@ -296,31 +528,61 @@ link() {
   systemctl --user daemon-reload 2>/dev/null || true
   printf '  %s✓ linked%s %s → %s\n' "$GREEN" "$RESET" "$(tilde "$BIN")/claude-rc" "$(tilde "$dir")/src/claude-rc"
   printf '  %s✓ linked%s %s → %s\n' "$GREEN" "$RESET" "$(tilde "$UNITS")/claude-rc@.service" "$(tilde "$dir")/src/claude-rc@.service"
+  record "claude-rc" "$BIN/claude-rc"
+  record "claude-rc@.service" "$UNITS/claude-rc@.service"
   case ":$PATH:" in
     *":$BIN:"*) ;;
-    *) warn "$(tilde "$BIN") isn't on your PATH: add it, or run $(tilde "$BIN")/claude-rc" ;;
+    *)
+      warn "$(tilde "$BIN") isn't on your PATH: add it, or run $(tilde "$BIN")/claude-rc"
+      SKIPPED+=("PATH: add $(tilde "$BIN") to it")
+      ;;
   esac
 }
 
-# unattended: the whole install without stages or prompts (--yes).
-unattended() {
-  local dir; dir=$(here)
-  if [[ -z "$dir" ]]; then
-    dir="${CLAUDE_RC_DIR:-$DEFAULT_DIR}"
-    fetch "$dir"
+# location: where the checkout goes, asked, or with --yes $CLAUDE_RC_DIR or
+# the default.
+location() {
+  local choice="" where=""
+  if [[ -n "${CLAUDE_RC_DIR:-}" ]]; then
+    DIR="$CLAUDE_RC_DIR"
+    note "CLAUDE_RC_DIR is set: $(tilde "$DIR")"
+  elif (( YES )); then
+    DIR="$DEFAULT_DIR"
+    printf '  %s❔ Where should the checkout live?%s %s%s (--yes)%s\n' "$BLUE" "$RESET" "$DIM" "$(tilde "$DIR")" "$RESET"
+  else
+    step "1) ~/.local/share/claude-rc   (default)"
+    step "2) ~/.claude-rc"
+    step "3) ~/Developer/claude-rc"
+    step "4) somewhere else"
+    printf '\n'
+    ask choice "Pick 1-4 [Enter: 1]:" || choice=""
+    case "$choice" in
+      ""|1) DIR="$DEFAULT_DIR" ;;
+      2) DIR="$HOME/.claude-rc" ;;
+      3) DIR="$HOME/Developer/claude-rc" ;;
+      *)
+        if [[ "$choice" == 4 ]]; then
+          ask where "Folder:" || where=""
+        else
+          where="$choice"   # a path typed straight away
+        fi
+        [[ -n "$where" ]] || { warn "no folder given"; exit 1; }
+        [[ "$where" == "~"* ]] && where="$HOME${where#\~}"
+        DIR="${where%/}"
+        ;;
+    esac
   fi
-  link "$dir"
+  printf '  %s✓ using%s %s\n' "$GREEN" "$RESET" "$(tilde "$DIR")"
+  record "checkout" "$DIR"
 }
 
 run_wizard() {
 
-if [[ "${1:-}" == --yes || "${1:-}" == -y ]]; then
-  unattended
-  exit
-fi
+parse_flags "$@"
 
 # Under `curl | bash` stdin is this script, so the prompts read the terminal.
-if [[ ! -t 0 ]]; then
+# With --yes nothing is asked, so no terminal is needed.
+if [[ ! -t 0 ]] && (( ! YES )); then
   if { : < /dev/tty; } 2>/dev/null; then
     exec < /dev/tty
   else
@@ -335,64 +597,33 @@ if [[ -n "$DIR" ]]; then TOTAL_STAGES=2; else TOTAL_STAGES=4; fi
 intro
 
 stage "Prerequisites"
-say "claude-rc runs the Claude Code CLI as a systemd user service in each folder you pick."
-note "Remote Control needs a Pro, Max, Ultra, Team or Enterprise plan; claude-rc install logs you in if needed."
-printf '\n'
+section "Prerequisites"
+plan "Checks for the tools claude-rc runs: systemd, python3, git and the Claude Code CLI." \
+  "Remote Control needs a Pro, Max, Ultra, Team or Enterprise plan; claude-rc install logs you in if needed."
 check_tools
 done_stage
 
 if [[ -z "$DIR" ]]; then
   stage "Location"
-  say "Where should the claude-rc checkout live? claude-rc and its unit link into it."
-  printf '\n'
-  if [[ -n "${CLAUDE_RC_DIR:-}" ]]; then
-    DIR="$CLAUDE_RC_DIR"
-    note "CLAUDE_RC_DIR is set: $(tilde "$DIR")"
-  else
-    step "1) ~/.local/share/claude-rc   (default)"
-    step "2) ~/.claude-rc"
-    step "3) ~/Developer/claude-rc"
-    step "4) somewhere else"
-    printf '\n'
-    CHOICE=""
-    ask CHOICE "Pick 1-4 [Enter: 1]:" || CHOICE=""
-    case "$CHOICE" in
-      ""|1) DIR="$DEFAULT_DIR" ;;
-      2) DIR="$HOME/.claude-rc" ;;
-      3) DIR="$HOME/Developer/claude-rc" ;;
-      *)
-        if [[ "$CHOICE" == 4 ]]; then
-          WHERE=""
-          ask WHERE "Folder:" || WHERE=""
-        else
-          WHERE="$CHOICE"   # a path typed straight away
-        fi
-        [[ -n "$WHERE" ]] || { warn "no folder given"; exit 1; }
-        [[ "$WHERE" == "~"* ]] && WHERE="$HOME${WHERE#\~}"
-        DIR="${WHERE%/}"
-        ;;
-    esac
-  fi
-  printf '  %s✓ using%s %s\n' "$GREEN" "$RESET" "$(tilde "$DIR")"
+  section "Location"
+  plan "Where the claude-rc checkout lives: claude-rc and its unit link into it."
+  location
   done_stage
 
   stage "Download"
-  say "Getting claude-rc from $(tilde "$REPO_URL")."
-  printf '\n'
+  section "Download"
+  plan "Gets claude-rc from $(tilde "$REPO_URL")."
   fetch "$DIR" || exit 1
   done_stage
 fi
 
 stage "Link"
-say "Linking claude-rc and its systemd user unit from $(tilde "$DIR")."
-printf '\n'
+section "Link"
+plan "Links claude-rc into $(tilde "$BIN") and its unit into $(tilde "$UNITS")."
 link "$DIR"
 done_stage
 
 finish
-note "Serve a folder: cd into it and run claude-rc install, or claude-rc install <path>."
-note "claude-rc --help lists every command."
-printf '\n'
 }
 
 run_wizard "$@"; exit

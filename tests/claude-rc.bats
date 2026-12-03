@@ -293,6 +293,68 @@ setup() { load helper; }
   has "wasn't trusted"
 }
 
+# ── update ──────────────────────────────────────────────────────────────────────
+
+# checkout: a remote and a checkout of it holding claude-rc, as the installer
+# makes one, with $RC run through a link to it as ~/.local/bin/claude-rc is.
+checkout() {
+  local remote="$BATS_TEST_TMPDIR/remote.git" seed="$BATS_TEST_TMPDIR/seed"
+  git init -q --bare -b main "$remote"
+  git init -q -b main "$seed"
+  mkdir -p "$seed/src"
+  cp "$RC" "$seed/src/claude-rc"
+  gitc -C "$seed" add -A
+  gitc -C "$seed" commit -q -m first
+  gitc -C "$seed" push -q "$remote" main
+  git clone -q "$remote" "$HOME/claude-rc"
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$HOME/claude-rc/src/claude-rc" "$HOME/.local/bin/claude-rc"
+  RC="$HOME/.local/bin/claude-rc"
+  SEED=$seed
+}
+# gitc: git with an identity and no hooks, for the fixture's commits.
+gitc() { git -c user.name=test -c user.email=test@example.com -c core.hooksPath=/dev/null "$@"; }
+
+@test "update pulls the checkout and reloads systemd" {
+  checkout
+  rc update
+  status_is 0
+  has "already up to date"
+  grep -qx 'daemon-reload' "$STUB_STATE/log" || fail "systemd not reloaded"
+  printf 'new\n' > "$SEED/NEWS"
+  gitc -C "$SEED" add NEWS
+  gitc -C "$SEED" commit -q -m second
+  gitc -C "$SEED" push -q "$BATS_TEST_TMPDIR/remote.git" main
+  rc update
+  status_is 0
+  has "updated ~/claude-rc"
+  [[ -f "$HOME/claude-rc/NEWS" ]] || fail "not pulled"
+}
+
+@test "update restarts the running servers with --yes, and says how without" {
+  checkout
+  folder "$HOME/app"
+  trust "$HOME/app"
+  rc install "$HOME/app"
+  rc start app
+  rc update
+  has "claude-rc restart --all"
+  lacks "restarted app"
+  rc update --yes
+  has "restarted app"
+  grep -qxF "restart $(unit "$HOME/app")" "$STUB_STATE/log" || fail "not restarted"
+}
+
+@test "update refuses outside a git checkout" {
+  # A copy outside any repository: the tests' own claude-rc is in one.
+  mkdir -p "$HOME/plain/src"
+  cp "$RC" "$HOME/plain/src/claude-rc"
+  RC="$HOME/plain/src/claude-rc"
+  rc update
+  status_is 1
+  has "is not a git checkout"
+}
+
 # ── Completion ──────────────────────────────────────────────────────────────────
 
 @test "completion offers the installed servers each command applies to" {
