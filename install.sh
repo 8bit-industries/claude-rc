@@ -341,7 +341,14 @@ box() {
     line="${*:i+1:1}"
     len=$(width_of "$line")
     pad=$((width - len))
-    printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
+    if [ -t 1 ]; then
+      # On a terminal the right border goes to its column by a cursor move
+      # (CSI G), so it stays straight where the terminal draws an emoji
+      # narrower or wider than width_of counts it.
+      printf '│  %s  %s%*s  \e[%dG│\n' "$mark" "$line" "$pad" '' $((width + 13))
+    else
+      printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
+    fi
   done
   printf '╰%s╯\n' "${rule// /─}"
 }
@@ -350,8 +357,9 @@ box() {
 # (U+1F000 and up, such as the one before each title) takes two, as does a
 # character a variation selector turns into one (⚙️); a zero-width joiner
 # takes none, anything else one. An emoji drawn with a variation selector
-# (🕵️ 🕸️ 🏗️ ⚙️) is two columns in most terminals but one in some, where its
-# box's border is a column off.
+# (🕵️ 🕸️ 🕹️ ⚙️) is two columns in most terminals but one in some: on a
+# terminal box places its right border by column, so that one stays
+# straight; in a log the line is a column short there.
 width_of() {
   local text=$1 i code n=0 last=0
   for ((i = 0; i < ${#text}; i++)); do
@@ -392,7 +400,7 @@ tool_end() {
 stage() {
   _clear
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
-  box "8bit industries" "🕹️ CLAUDE-RC · stage $_STAGE_INDEX/$TOTAL_STAGES" "$1"
+  box "8bit industries" "🕹️  CLAUDE-RC · stage $_STAGE_INDEX/$TOTAL_STAGES" "$1"
   printf '\n'
 }
 
@@ -407,9 +415,9 @@ plan() {
 # about driving a browser.
 intro() {
   _clear
-  box "8bit industries" "🕹️ CLAUDE-RC INSTALLER" "$TOTAL_STAGES stages · one screen each" "stop any time with Ctrl-C; running it again is safe"
+  box "8bit industries" "🕹️  CLAUDE-RC INSTALLER" "$TOTAL_STAGES stages · one screen each" "stop any time with Ctrl-C; running it again is safe"
   printf '\n'
-  plan "Gets claude-rc and links it and its systemd user unit." \
+  plan "Downloads claude-rc and installs it and its systemd user unit." \
     "Nothing starts until you run claude-rc install in a folder."
   pause "Ready to start?"
 }
@@ -420,7 +428,7 @@ finish() {
   _clear
   local result="✔ done · $TOTAL_STAGES stages" s
   if (( ${#SKIPPED[@]} )); then result="$result · ${#SKIPPED[@]} skipped"; fi
-  box "8bit industries" "🕹️ CLAUDE-RC INSTALLER" "$result"
+  box "8bit industries" "🕹️  CLAUDE-RC INSTALLER" "$result"
   printf '\n'
   note "linked into $(tilde "$DIR")"
   summary
