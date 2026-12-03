@@ -273,7 +273,7 @@ fetch() {
   # Not with mapfile, as actions' scripts do: under `curl | bash`, mapfile
   # makes bash lose a key typed at the next prompt. The names hold no space.
   # shellcheck disable=SC2207
-  git_local=($(git rev-parse --local-env-vars | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)'))
+  git_local=($(git rev-parse --local-env-vars 2>/dev/null | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)' || true))
   unset "${git_local[@]}" git_local
   if [[ -d "$dir/.git" ]]; then
     git -C "$dir" pull --quiet --ff-only
