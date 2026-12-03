@@ -73,6 +73,14 @@ To install from a clone instead, run `./install.sh` in it.
 installers. The links point into the clone, so `git pull` there updates
 claude-rc.
 
+> ⚠️ Servers set up by a version that read `~/.config/claude-rc/config.json`
+> may not be listed by `claude-rc status`, yet systemd keeps starting them.
+> Before you update, run `claude-rc uninstall --all`. After the update, stop
+> any left with `systemctl --user disable --now 'claude-rc@*'`, then run
+> `claude-rc install` in each folder again.
+
+> ℹ️ The old `~/.config/claude-rc/config.json` is no longer read. Delete it.
+
 ## 🧰 Usage
 
 ```bash

@@ -91,6 +91,46 @@ setup() { load helper; }
   installed_lacks "$HOME/app"
 }
 
+@test "install asks no login for a folder already installed" {
+  folder "$HOME/app"
+  trust "$HOME/app"
+  rc install "$HOME/app"
+  export STUB_LOGGED_OUT=1
+  rc install "$HOME/app"
+  status_is 0
+  has "app is already installed"
+  lacks "not logged in"
+}
+
+@test "install in a terminal offers to trust an untrusted folder" {
+  folder "$HOME/app"
+  export STUB_ACCEPT_TRUST=1
+  rc_tty 'y\rn\r' install "$HOME/app"
+  has "installed app"
+  installed_has "$HOME/app"
+}
+
+@test "install resolves a symlinked folder to its real path" {
+  folder "$HOME/real/app"
+  ln -s "$HOME/real" "$HOME/link"
+  trust "$HOME/real/app"
+  cd "$HOME/link/app"
+  rc install
+  status_is 0
+  installed_has "$HOME/real/app"
+  installed_lacks "$HOME/link/app"
+}
+
+@test "uninstall all removes a server whose folder is gone" {
+  folder "$HOME/app"
+  trust "$HOME/app"
+  rc install "$HOME/app"
+  rmdir "$HOME/app"
+  rc uninstall --all
+  has "uninstalled app"
+  installed_lacks "$HOME/app"
+}
+
 @test "uninstall stops and removes the config" {
   folder "$HOME/app"
   trust "$HOME/app"
@@ -187,8 +227,10 @@ setup() { load helper; }
 @test "a shared name needs a path" {
   folder "$HOME/one/app" "$HOME/two/app"
   trust "$HOME/one/app" "$HOME/two/app"
-  rc install "$HOME/one/app" "$HOME/two/app"
+  rc install "$HOME/one/app"
+  rc install "$HOME/two/app"
   grep -q "CLAUDE_RC_NAME=~/two/app agent" "$(dropin "$HOME/two/app")" || fail "shared name not labelled by path"
+  grep -q "CLAUDE_RC_NAME=~/one/app agent" "$(dropin "$HOME/one/app")" || fail "first folder kept its plain name"
   rc start app
   status_is 1
   has "more than one installed folder is named app"

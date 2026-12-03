@@ -138,9 +138,10 @@ label() {
   (( n > 1 )) && tilde "$1" || printf '%s' "${1##*/}"
 }
 
-# path_of PATH: PATH as a full path; it must be an existing folder.
+# path_of PATH: PATH as a full path; it must be an existing folder. Symlinks
+# are resolved, as Claude Code records trust under the physical path.
 path_of() {
-  local d; d=$(cd -- "$1" 2>/dev/null && pwd -L) || die "no folder $1"
+  local d; d=$(cd -- "$1" 2>/dev/null && pwd -P) || die "no folder $1"
   printf '%s\n' "$d"
 }
 
@@ -258,7 +259,8 @@ NONE_INSTALLED="no servers installed: cd to a folder and run claude-rc install"
 # pick "PROMPT" ON TEST FOLDER...: the folders to act on. Named folders (which
 # must be installed) win; else every installed server TEST accepts, all with
 # --all, or those ticked in a checklist. Without a terminal, --all or folder
-# names are required.
+# names are required. A server whose folder is gone is a candidate only for
+# TEST anywhere (uninstall), so it can still be removed.
 pick() {
   local prompt="$1" on="$2" test="$3"; shift 3
   local r d
@@ -272,7 +274,8 @@ pick() {
   fi
   local -a cands=()
   while IFS= read -r d; do
-    [[ -n "$d" && -d "$d" ]] && "$test" "$d" && cands+=("$d")
+    [[ -n "$d" ]] || continue
+    [[ -d "$d" || "$test" == anywhere ]] && "$test" "$d" && cands+=("$d")
   done < <(installed)
   choose "$prompt" "$on" "${cands[@]+"${cands[@]}"}"
 }
@@ -295,6 +298,7 @@ choose() {
 }
 
 any()         { return 0; }
+anywhere()    { return 0; }   # any, its folder gone or not
 not_running() { ! active "$1"; }
 running()     { active "$1"; }
 can_enable()  { ! enabled "$1"; }
@@ -354,16 +358,20 @@ paths() {
 }
 
 cmd_install() {
-  local dirs d
-  local -a done_dirs=()
+  local dirs d other logged=""
+  local -a list done_dirs=()
   dirs=$(paths "$@") || exit 1
-  ensure_login
-  while IFS= read -r d; do
+  # An array, not a loop over a here-string: the prompts below read the
+  # terminal on stdin.
+  mapfile -t list <<< "$dirs"
+  for d in "${list[@]}"; do
     [[ "$d" != / ]] || { warn "skipped /: a server needs a folder below it"; continue; }
     if is_installed "$d"; then
       printf '  %s%s is already installed%s\n' "$DIM" "$(label "$d")" "$RESET"
       continue
     fi
+    # Logged in only once there is something to install.
+    [[ -n "$logged" ]] || { ensure_login; logged=1; }
     if ! trusted "$d"; then
       warn "Claude hasn't trusted $(tilde "$d") yet, and a background server can't ask"
       if ! [[ -t 0 ]] || ! ask_trust "$d"; then
@@ -374,7 +382,12 @@ cmd_install() {
     set_config "$d"
     ok "installed" "$(label "$d")"
     done_dirs+=("$d")
-  done <<< "$dirs"
+    # A folder already installed under the same name now goes by its path
+    # too: its session name is rewritten, used from its next start.
+    while IFS= read -r other; do
+      [[ -n "$other" && "$other" != "$d" ]] && set_config "$other"
+    done < <(named "${d##*/}")
+  done
   (( ${#done_dirs[@]} )) || return 0
   offer_start "${done_dirs[@]}"
   offer_linger
@@ -514,7 +527,7 @@ cmd_logs() {
 
 # cmd_complete CMD: the installed folders CMD applies to, for shell
 # completion: folder names, or full paths for names two folders share.
-# Read-only, so a Tab never changes anything. install and trust take any
+# Read-only, so a Tab never changes anything. install, trust and untrust take any
 # folder, which the completion scripts complete themselves.
 cmd_complete() {
   local d test=any
@@ -523,7 +536,7 @@ cmd_complete() {
     stop)      test=running ;;
     enable)    test=can_enable ;;
     disable)   test=can_disable ;;
-    uninstall|untrust|restart|status|logs) ;;
+    uninstall|restart|status|logs) ;;
     *) return 0 ;;
   esac
   while IFS= read -r d; do
@@ -548,7 +561,7 @@ _claude_rc() {
   fi
   case $cmd in
     completions|completion) (( COMP_CWORD == 2 )) && COMPREPLY=($(compgen -W "bash zsh" -- "$cur")); return ;;
-    install|trust) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null; return ;;
+    install|trust|untrust) COMPREPLY=($(compgen -d -- "$cur")); compopt -o filenames 2>/dev/null; return ;;
     help|--help|-h) return ;;
   esac
   local -a cands=(--all)
@@ -585,7 +598,7 @@ if (( CURRENT == 2 )); then
 fi
 case $words[2] in
   completions|completion) (( CURRENT == 3 )) && _values 'shell' bash zsh; return ;;
-  install|trust) _files -/; return ;;
+  install|trust|untrust) _files -/; return ;;
   help|--help|-h) return ;;
 esac
 repos=(${(f)"$(claude-rc __complete $words[2] 2>/dev/null)"})
@@ -617,7 +630,7 @@ set -- ${args[@]+"${args[@]}"}
 
 case "$cmd" in
   install)   cmd_install "$@" ;;
-  uninstall) act "uninstalled" do_uninstall "Uninstall which servers? (stop them and delete their config)" 0 any "$@" ;;
+  uninstall) act "uninstalled" do_uninstall "Uninstall which servers? (stop them and delete their config)" 0 anywhere "$@" ;;
   start)     act "started"     do_start     "Start which servers now?"                                1 not_running "$@" ;;
   stop)      act "stopped"     do_stop      "Stop which servers now?"                                 0 running "$@" ;;
   restart)   act "restarted"   do_restart   "Restart which servers?"                                  0 any "$@" ;;
