@@ -22,7 +22,7 @@ setup() { load helper; }
   status_is 0
   rc frobnicate
   status_is 1
-  has "unknown command frobnicate"
+  has "❌ claude-rc: unknown command frobnicate"
   has "Usage: claude-rc"
   rc config
   status_is 1
@@ -77,6 +77,7 @@ setup() { load helper; }
 @test "install skips an untrusted folder without a terminal" {
   folder "$HOME/app"
   rc install "$HOME/app"
+  has "⚠️  Claude hasn't trusted"
   has "skipped"
   installed_lacks "$HOME/app"
 }
@@ -221,7 +222,7 @@ setup() { load helper; }
   has "isn't installed"
   rc start nope
   status_is 1
-  has "no installed folder named nope"
+  has "❌ claude-rc: no installed folder named nope"
 }
 
 @test "a shared name needs a path" {

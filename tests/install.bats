@@ -32,7 +32,7 @@ setup() { load helper; }
   has "Usage: install.sh [-y | --yes] [-h | --help]"
   run "$REPO_ROOT/install.sh" --frobnicate < /dev/null
   status_is 2
-  has "unknown flag --frobnicate"
+  has "❌ install.sh: unknown flag --frobnicate"
 }
 
 @test "installer piped from curl asks where and installs" {

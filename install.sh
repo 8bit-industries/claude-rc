@@ -244,15 +244,27 @@ parse_flags() {
     case "$1" in
       -y | --yes) YES=1 ;;
       -h | --help) usage; exit 0 ;;
-      *) echo "install.sh: unknown flag $1" >&2; usage >&2; exit 2 ;;
+      *) error "install.sh: unknown flag $1"; usage >&2; exit 2 ;;
     esac
     shift
   done
 }
 
-# warn replaces the library's: the warning emoji, not the plain sign, so a
-# warning stands out.
-warn() { printf '  %s⚠️  %s%s\n' "$YELLOW" "$1" "$RESET"; }
+# A warning in bold amber (bold yellow without 256 colours), an error in bold
+# red, as dotfiles' installer and the claude-rc command show them.
+if [[ -n "$RESET" ]]; then
+  if (( $(tput colors 2>/dev/null || echo 0) >= 256 )); then AMBER=$BOLD$(tput setaf 214); else AMBER=$BOLD$YELLOW; fi
+  ERROR=$BOLD$(tput setaf 1)
+else
+  AMBER="" ERROR=""
+fi
+
+# warn replaces the library's: the warning emoji, then the warning in bold
+# amber, so it stands out.
+warn() { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
+
+# error MSG: the red cross, then the error in bold red, on stderr.
+error() { printf '  %s❌ %s%s\n' "$ERROR" "$1" "$RESET" >&2; }
 
 # ask replaces the library's: a question reads as the others, blue after ❔.
 ask() {
@@ -512,16 +524,22 @@ fetch() {
   git_local=($(git rev-parse --local-env-vars 2>/dev/null | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)' || true))
   unset "${git_local[@]}" git_local
   if [[ -d "$dir/.git" ]]; then
-    git -C "$dir" pull --quiet --ff-only
+    if ! git -C "$dir" pull --quiet --ff-only; then
+      error "couldn't update $(tilde "$dir"): commit or stash your changes there, then run this again"
+      return 1
+    fi
     printf '  %s✓ updated%s %s\n' "$GREEN" "$RESET" "$(tilde "$dir")"
     record "updated" "$dir"
   else
     if [[ -e "$dir" && -n "$(ls -A "$dir" 2>/dev/null)" ]]; then
-      warn "$(tilde "$dir") exists and isn't a claude-rc checkout"
+      error "$(tilde "$dir") exists and isn't a claude-rc checkout"
       return 1
     fi
     mkdir -p "$(dirname "$dir")"
-    git clone --quiet "$REPO_URL" "$dir"
+    if ! git clone --quiet "$REPO_URL" "$dir"; then
+      error "couldn't clone $REPO_URL into $(tilde "$dir")"
+      return 1
+    fi
     printf '  %s✓ cloned%s claude-rc → %s\n' "$GREEN" "$RESET" "$(tilde "$dir")"
     record "cloned" "$dir"
   fi
@@ -574,7 +592,7 @@ location() {
         else
           where="$choice"   # a path typed straight away
         fi
-        [[ -n "$where" ]] || { warn "no folder given"; exit 1; }
+        [[ -n "$where" ]] || { error "no folder given"; exit 1; }
         [[ "$where" == "~"* ]] && where="$HOME${where#\~}"
         DIR="${where%/}"
         ;;
@@ -594,7 +612,7 @@ if [[ ! -t 0 ]] && (( ! YES )); then
   if { : < /dev/tty; } 2>/dev/null; then
     exec < /dev/tty
   else
-    echo "claude-rc: no terminal to ask on; run it with --yes" >&2
+    error "claude-rc: no terminal to ask on; run it with --yes"
     exit 1
   fi
 fi
