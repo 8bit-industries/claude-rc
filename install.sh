@@ -466,7 +466,7 @@ plan() {
 intro() {
   local i s
   _clear
-  box "8bit industries" "$EMOJI  $NAME" "${#STAGES[@]} stages · one screen each" "Ctrl-C stops it; running it again is safe"
+  box "8bit industries" "$EMOJI  $NAME" "${#STAGES[@]} stages · one screen each" "Ctrl-C stops it; safe to run again"
   heading "🧭 Contents"
   printf '\n'
   for ((i = 0; i < ${#STAGES[@]}; i++)); do
