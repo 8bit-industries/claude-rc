@@ -6,8 +6,8 @@ in any folder you choose.
 The Claude mobile app and claude.ai/code can start a new session on your
 machine only in a folder where `claude remote-control` is running. claude-rc
 keeps one such server running per folder as a systemd user service, so every
-folder you pick is available there. In a git repository each session gets its
-own worktree; in any other folder sessions run in place.
+folder you install it in is available there. Sessions run in the folder
+itself.
 
 > ℹ️ claude-rc is not affiliated with Anthropic.
 
@@ -15,7 +15,6 @@ own worktree; in any other folder sessions run in place.
 
 - [Requirements](#-requirements)
 - [Install](#-install)
-- [Configuration](#️-configuration)
 - [Usage](#-usage)
 - [How it works](#-how-it-works)
 - [Shell completion](#️-shell-completion)
@@ -29,8 +28,6 @@ own worktree; in any other folder sessions run in place.
 |---|---|
 | `src/claude-rc` | The command |
 | `src/claude-rc@.service` | The systemd user unit |
-| `src/config.default.json` | The settings used without a configuration of your own |
-| `src/config.schema.json` | The configuration's JSON schema |
 | `install.sh` | The installer: interactive, or `--unattended` |
 | `tests/` | The tests, and the stand-ins they use for systemd and Claude Code |
 
@@ -59,7 +56,7 @@ own worktree; in any other folder sessions run in place.
 curl -fsSL https://raw.githubusercontent.com/8bit-industries/claude-rc/main/install.sh | bash
 ```
 
-The installer guides you through four steps:
+The installer guides you through two steps:
 
 1. **Location:**
    it asks where to keep claude-rc (`~/.local/share/claude-rc`,
@@ -68,52 +65,23 @@ The installer guides you through four steps:
 2. **Command and service:**
    it links `claude-rc` into `~/.local/bin` and its service into
    `~/.config/systemd/user`.
-3. **Configuration:**
-   it creates `~/.config/claude-rc/config.json` from
-   [src/config.default.json](src/config.default.json).
-4. **Folders:**
-   it offers to run `claude-rc install`, which lists the folders it found,
-   sets up the ones you tick and offers to start them.
 
-> ℹ️ An existing configuration is never replaced without your confirmation.
+Then serve a folder: `cd` into it and run `claude-rc install`.
 
 To install from a clone instead, run `./install.sh` in it.
 `./install.sh --unattended` does the same without questions, for other
-installers, and never changes an existing configuration. The links point into
-the clone, so `git pull` there updates claude-rc.
-
-## ⚙️ Configuration
-
-claude-rc reads `~/.config/claude-rc/config.json`, in the same JSON format as
-Claude Code's and VS Code's settings:
-
-```json
-{
-  "$schema": "https://raw.githubusercontent.com/8bit-industries/claude-rc/main/src/config.schema.json",
-  "lookIn": ["projects", "work"],
-  "folders": ["~/dotfiles"],
-  "depth": 3
-}
-```
-
-| Key | Meaning |
-|---|---|
-| `lookIn` | Folder names to look for. Every folder directly inside a folder with one of these names can get a server, wherever it is; hidden folders are skipped |
-| `folders` | Folders to serve wherever they are, such as `~/dotfiles` |
-| `depth` | How many levels below `/` and `~` to look for the `lookIn` folders (default 3) |
-
-> ℹ️ Without a configuration of your own, claude-rc uses
-> [src/config.default.json](src/config.default.json).
-
-> ⚠️ claude-rc stops with an error when the file is not valid JSON. A value of
-> the wrong type, or an unknown key, is reported and skipped.
-
-The `$schema` line gives editors such as VS Code completion and validation
-from [src/config.schema.json](src/config.schema.json). The search skips other
-users' home folders, removable and network drives, and caches.
-`claude-rc config` shows the settings in use.
+installers. The links point into the clone, so `git pull` there updates
+claude-rc.
 
 ## 🧰 Usage
+
+```bash
+cd ~/projects
+claude-rc install
+```
+
+`claude-rc install` sets up a server for the current folder and offers to
+start it. `claude-rc install <path>...` sets up the folders you name.
 
 Each command does one thing:
 
@@ -122,27 +90,30 @@ Each command does one thing:
 - **`enable` / `disable`** switch whether a server starts on every startup.
 - **`start` / `stop`** run or stop a server now.
 
-Every command that changes servers takes folder names (or a path when two
-folders share a name), `--all`, or a checklist of the folders it applies to.
+Every command other than `install` and `trust` works on the installed
+servers. It takes their folder names (or a path when two share a name),
+`--all`, or a checklist of the installed servers.
 
 > ⚠️ Without a terminal, such as in a script, these commands need folder names
 > or `--all`.
 
+> ℹ️ `claude-rc` without a command prints its usage and exits with an error.
+
 | Command | What it does |
 |---|---|
-| `claude-rc status [folder...]` | Shows each folder: installed, running, started on startup, path |
-| `claude-rc install [folder...]` | Sets up servers for folders that have none yet, then offers to start them |
+| `claude-rc install [path...]` | Sets up a server for each folder, the current one by default, then offers to start them |
 | `claude-rc uninstall [folder...]` | Stops servers and removes their configuration |
-| `claude-rc trust [folder...]` | Opens `claude` in each folder so you can accept its trust prompt |
-| `claude-rc untrust [folder...]` | Revokes Claude's trust in folders and uninstalls their servers |
+| `claude-rc trust [path...]` | Opens `claude` in each folder, the current one by default, so you can accept its trust prompt |
+| `claude-rc untrust [folder...]` | Revokes Claude's trust in folders, the current one by default, and uninstalls their servers |
 | `claude-rc start [folder...]` | Starts servers now |
 | `claude-rc stop [folder...]` | Stops servers now |
 | `claude-rc restart [folder...]` | Restarts servers, for example after `claude auth login` |
 | `claude-rc enable [folder...]` | Starts servers on every startup |
 | `claude-rc disable [folder...]` | Stops starting servers on startup |
+| `claude-rc status [folder...]` | Shows each installed server: running, started on startup, path |
 | `claude-rc logs [folder...]` | Follows the servers' logs |
-| `claude-rc config [init]` | Shows the settings in use, or creates your configuration |
 | `claude-rc completions bash\|zsh` | Prints a shell completion script |
+| `claude-rc --help` | Lists every command |
 
 In the checklist, ↑ and ↓ move, space ticks, `a` ticks all or none, Enter
 confirms and `q` cancels.
@@ -151,9 +122,9 @@ confirms and `q` cancels.
 
 - **One service per folder:**
   `claude-rc@<path>.service`, named after the folder's full path. It runs
-  `claude remote-control` in the folder through a login shell, so your usual
-  `PATH` applies: with `--spawn worktree` in a git repository,
-  `--spawn same-dir` anywhere else.
+  `claude remote-control --spawn same-dir` in the folder through a login
+  shell, so your usual `PATH` applies. Every session runs in the folder
+  itself, whether it is a git repository or not.
 - **Session names:**
   the session each server starts with is named `<folder> agent`, or after its
   path when two folders share a name.
@@ -165,8 +136,8 @@ confirms and `q` cancels.
   servers start when you log in, or at boot with lingering on
   (`loginctl enable-linger`), which `install` offers.
 - **State:**
-  everything is systemd's own. A folder is installed when its service has
-  claude-rc's drop-in,
+  everything is systemd's own, with no configuration file. A folder is
+  installed when its service has claude-rc's drop-in,
   `~/.config/systemd/user/claude-rc@<path>.service.d/claude-rc.conf`, which
   also names its session.
 - **Retries:** a server that fails 5 times in 10 minutes stops retrying.
@@ -178,8 +149,9 @@ source <(claude-rc completions bash)
 ```
 
 For zsh, write the output of `claude-rc completions zsh` to a `_claude-rc`
-file on your `$fpath`. Tab completes commands and, for each command, only the
-folders it applies to.
+file on your `$fpath`. Tab completes commands, folders for `install` and
+`trust`, and for every other command only the installed servers it applies
+to.
 
 ## 🧪 Development
 

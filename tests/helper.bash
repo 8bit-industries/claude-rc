@@ -21,7 +21,7 @@ RC="$REPO_ROOT/src/claude-rc"
 export HOME="$BATS_TEST_TMPDIR/home" STUB_STATE="$BATS_TEST_TMPDIR/systemd"
 mkdir -p "$HOME" "$STUB_STATE/active" "$STUB_STATE/enabled"
 : > "$STUB_STATE/log"
-unset XDG_CONFIG_HOME XDG_STATE_HOME CLAUDE_RC_CONFIG STUB_LOGGED_OUT STUB_LINGER STUB_ACCEPT_TRUST
+unset XDG_CONFIG_HOME XDG_STATE_HOME STUB_LOGGED_OUT STUB_LINGER STUB_ACCEPT_TRUST
 export PATH="$REPO_ROOT/tests/stubs:$PATH"
 
 # ── running ─────────────────────────────────────────────────────────────────
@@ -56,12 +56,6 @@ tty_run() {
 }
 
 # ── fixtures ────────────────────────────────────────────────────────────────
-
-# config <json>: the user's config.
-config() {
-  mkdir -p "$HOME/.config/claude-rc"
-  printf '%s\n' "$1" > "$HOME/.config/claude-rc/config.json"
-}
 
 # folder <path>... / repo <path>...: plain folders / git repositories.
 folder() { local d; for d in "$@"; do mkdir -p "$d"; done; }

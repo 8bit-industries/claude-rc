@@ -207,8 +207,7 @@ finish() {
 # there updates them. Safe to run again.
 #
 #   --unattended  no stages and no prompts, for other installers: use this
-#                 checkout (or clone to $CLAUDE_RC_DIR), link, and create the
-#                 config if there is none. It never replaces a config.
+#                 checkout (or clone to $CLAUDE_RC_DIR) and link.
 #
 #   CLAUDE_RC_DIR   where to put the checkout (skips the question)
 #   CLAUDE_RC_REPO  the repository to clone (default: GitHub)
@@ -219,7 +218,6 @@ ENV_FILE=/dev/null
 REPO_URL="${CLAUDE_RC_REPO:-https://github.com/8bit-industries/claude-rc.git}"
 BIN="$HOME/.local/bin"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-CONFIG="${CLAUDE_RC_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-rc/config.json}"
 DEFAULT_DIR="$HOME/.local/share/claude-rc"
 SETUP_URL="https://code.claude.com/docs/en/setup"
 
@@ -232,8 +230,8 @@ intro() {
   _clear
   printf '\n%s%s  🤖🕹️ claude-rc install%s\n' "$BOLD" "$BLUE" "$RESET"
   printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
-  printf '%s  Gets claude-rc, links it and its systemd unit, and creates your config.\n' "$DIM"
-  printf '  Nothing starts until you pick folders with claude-rc install. Stop any\n'
+  printf '%s  Gets claude-rc and links it and its systemd unit.\n' "$DIM"
+  printf '  Nothing starts until you run claude-rc install in a folder. Stop any\n'
   printf '  time with Ctrl-C; running it again is safe.%s\n' "$RESET"
   pause "Ready to start?"
 }
@@ -304,13 +302,6 @@ link() {
   esac
 }
 
-# make_config DIR: create the config from the checkout's default.
-make_config() {
-  mkdir -p "$(dirname "$CONFIG")"
-  cp "$1/src/config.default.json" "$CONFIG"
-  printf '  %s✓ created%s %s\n' "$GREEN" "$RESET" "$(tilde "$CONFIG")"
-}
-
 # unattended: the whole install without stages or prompts.
 unattended() {
   local dir; dir=$(here)
@@ -319,7 +310,6 @@ unattended() {
     fetch "$dir"
   fi
   link "$dir"
-  if [[ -e "$CONFIG" ]]; then note "kept $(tilde "$CONFIG")"; else make_config "$dir"; fi
 }
 
 run_wizard() {
@@ -340,7 +330,7 @@ if [[ ! -t 0 ]]; then
 fi
 
 DIR=$(here)
-if [[ -n "$DIR" ]]; then TOTAL_STAGES=4; else TOTAL_STAGES=6; fi
+if [[ -n "$DIR" ]]; then TOTAL_STAGES=2; else TOTAL_STAGES=4; fi
 
 intro
 
@@ -399,35 +389,9 @@ printf '\n'
 link "$DIR"
 done_stage
 
-stage "Config"
-say "Which folders get a server comes from $(tilde "$CONFIG")."
-printf '\n'
-if [[ -e "$CONFIG" ]]; then
-  note "$(tilde "$CONFIG") already exists"
-  if confirm "Replace it with the default? (yours is kept as config.json.bak)"; then
-    cp "$CONFIG" "$CONFIG.bak"
-    make_config "$DIR"
-  else
-    note "kept it"
-  fi
-else
-  make_config "$DIR"
-fi
-note "Edit lookIn and folders to point at your folders; claude-rc config shows what's in use."
-done_stage
-
-stage "Next"
-say "claude-rc install shows a checklist of the folders it finds, sets them up and offers to start them."
-printf '\n'
-if confirm "Run claude-rc install now?"; then
-  printf '\n'
-  "$BIN/claude-rc" install || SKIPPED+=("claude-rc install: run it again when you're ready")
-else
-  note "When you're ready: edit $(tilde "$CONFIG"), then run claude-rc install."
-fi
-
 finish
-note "claude-rc help lists every command."
+note "Serve a folder: cd into it and run claude-rc install, or claude-rc install <path>."
+note "claude-rc --help lists every command."
 printf '\n'
 }
 
