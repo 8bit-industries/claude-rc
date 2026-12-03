@@ -206,8 +206,8 @@ finish() {
 # claude-rc and its systemd unit are links into the checkout, so `git pull`
 # there updates them. Safe to run again.
 #
-#   --unattended  no stages and no prompts, for other installers: use this
-#                 checkout (or clone to $CLAUDE_RC_DIR) and link.
+#   -y, --yes  no stages and no prompts, for other installers: use this
+#              checkout (or clone to $CLAUDE_RC_DIR) and link.
 #
 #   CLAUDE_RC_DIR   where to put the checkout (skips the question)
 #   CLAUDE_RC_REPO  the repository to clone (default: GitHub)
@@ -302,7 +302,7 @@ link() {
   esac
 }
 
-# unattended: the whole install without stages or prompts.
+# unattended: the whole install without stages or prompts (--yes).
 unattended() {
   local dir; dir=$(here)
   if [[ -z "$dir" ]]; then
@@ -314,7 +314,7 @@ unattended() {
 
 run_wizard() {
 
-if [[ "${1:-}" == --unattended ]]; then
+if [[ "${1:-}" == --yes || "${1:-}" == -y ]]; then
   unattended
   exit
 fi
@@ -324,7 +324,7 @@ if [[ ! -t 0 ]]; then
   if { : < /dev/tty; } 2>/dev/null; then
     exec < /dev/tty
   else
-    echo "claude-rc: no terminal to ask on; run it with --unattended" >&2
+    echo "claude-rc: no terminal to ask on; run it with --yes" >&2
     exit 1
   fi
 fi

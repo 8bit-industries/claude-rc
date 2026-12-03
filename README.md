@@ -28,7 +28,7 @@ itself.
 |---|---|
 | `src/claude-rc` | The command |
 | `src/claude-rc@.service` | The systemd user unit |
-| `install.sh` | The installer: interactive, or `--unattended` |
+| `install.sh` | The installer: interactive, or `--yes` |
 | `tests/` | The tests, and the stand-ins they use for systemd and Claude Code |
 
 ---
@@ -69,7 +69,7 @@ The installer guides you through two steps:
 Then serve a folder: `cd` into it and run `claude-rc install`.
 
 To install from a clone instead, run `./install.sh` in it.
-`./install.sh --unattended` does the same without questions, for other
+`./install.sh --yes` (or `-y`) does the same without questions, for other
 installers. The links point into the clone, so `git pull` there updates
 claude-rc.
 

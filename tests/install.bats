@@ -1,16 +1,16 @@
 #!/usr/bin/env bats
-# install.sh: unattended, piped from curl, and from a checkout.
+# install.sh: with --yes, piped from curl, and from a checkout.
 
 setup() { load helper; }
 
-@test "installer unattended links and creates no config" {
-  run "$REPO_ROOT/install.sh" --unattended < /dev/null
+@test "installer with --yes links and creates no config" {
+  run "$REPO_ROOT/install.sh" --yes < /dev/null
   status_is 0
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$REPO_ROOT/src/claude-rc" ]] || fail "claude-rc not linked: $output"
   [[ "$(readlink "$HOME/.config/systemd/user/claude-rc@.service")" == "$REPO_ROOT/src/claude-rc@.service" ]] || fail "unit not linked"
   [[ ! -e "$HOME/.config/claude-rc" ]] || fail "a config was created"
   lacks "Stage"
-  run "$REPO_ROOT/install.sh" --unattended < /dev/null
+  run "$REPO_ROOT/install.sh" -y < /dev/null
   status_is 0
 }
 
