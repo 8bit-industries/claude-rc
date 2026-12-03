@@ -14,7 +14,7 @@ itself.
 ## 🧭 Contents
 
 - [Requirements](#-requirements)
-- [Install](#-install)
+- [Getting started](#-getting-started)
 - [Usage](#-usage)
 - [How it works](#-how-it-works)
 - [Shell completion](#️-shell-completion)
@@ -50,7 +50,7 @@ itself.
 
 > ℹ️ `claude-rc install` signs you in to Claude when you are not signed in.
 
-## 🚀 Install
+## 🚀 Getting started
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/8bit-industries/claude-rc/main/install.sh | bash
