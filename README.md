@@ -63,8 +63,8 @@ checked and linked, and where:
 1. **Prerequisites:**
    it checks for systemd, python3, git and the Claude Code command-line tool.
 2. **Location:**
-   it asks where to keep claude-rc (`~/.local/share/claude-rc`,
-   `~/.claude-rc`, `~/Developer/claude-rc`, or a folder you type).
+   it asks where to keep claude-rc: `~/.8bit/claude-rc` (the default),
+   `~/.local/share/claude-rc`, or a folder you type.
 3. **Download:** it clones claude-rc there.
 4. **Link:**
    it links `claude-rc` into `~/.local/bin` and its service into

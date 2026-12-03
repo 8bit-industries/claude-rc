@@ -21,9 +21,9 @@ setup() { load helper; }
   run bash -c "cat $(printf %q "$REPO_ROOT/install.sh") | CLAUDE_RC_REPO=$(printf %q "$REPO_ROOT") bash -s -- --yes" < /dev/null
   status_is 0
   # shellcheck disable=SC2088  # the literal ~ the installer prints
-  has "using ~/.local/share/claude-rc"
-  [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to the default"
-  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
+  has "using ~/.8bit/claude-rc"
+  [[ -f "$HOME/.8bit/claude-rc/src/claude-rc" ]] || fail "not cloned to the default"
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.8bit/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
 }
 
 @test "installer -h prints the usage, and refuses an unknown flag" {
@@ -37,19 +37,19 @@ setup() { load helper; }
 
 @test "installer piped from curl asks where and installs" {
   local cmd; printf -v cmd 'cat %q | CLAUDE_RC_REPO=%q bash' "$REPO_ROOT/install.sh" "$REPO_ROOT"
-  # Contents, prerequisites, location: the second item (~/.claude-rc), download, link.
+  # Contents, prerequisites, location: the second item (~/.local/share/claude-rc), download, link.
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
   has "CLAUDE-RC INSTALLER"
   has "CLAUDE-RC INSTALLER · stage 2/4"
-  has "cloned claude-rc → ~/.claude-rc"
+  has "cloned claude-rc → ~/.local/share/claude-rc"
   has "✔ done · 4 stages"
-  [[ -f "$HOME/.claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.claude-rc"
-  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
+  [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
   has "claude-rc install"
   [[ ! -e "$HOME/.config/claude-rc" ]] || fail "a config was created"
   # Again: the checkout is updated.
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
-  has "updated ~/.claude-rc"
+  has "updated ~/.local/share/claude-rc"
 }
 
 @test "installer clones and updates its own repository under a git hook's variables" {
@@ -60,11 +60,11 @@ setup() { load helper; }
   printf -v cmd 'cat %q | GIT_DIR=%q GIT_INDEX_FILE=%q CLAUDE_RC_REPO=%q bash' \
     "$REPO_ROOT/install.sh" "$hooked/.git" "$hooked/.git/index" "$REPO_ROOT"
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
-  has "cloned claude-rc → ~/.claude-rc"
-  [[ -f "$HOME/.claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.claude-rc"
+  has "cloned claude-rc → ~/.local/share/claude-rc"
+  [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
   # Again: the checkout is updated.
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
-  has "updated ~/.claude-rc"
+  has "updated ~/.local/share/claude-rc"
   [[ ! -e "$hooked/.git/index" ]] || fail "the hook's index was written"
   [[ -z "$(git -C "$hooked" rev-parse --verify -q HEAD)" ]] || fail "the hook's repository got commits"
 }

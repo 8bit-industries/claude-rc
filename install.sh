@@ -574,7 +574,7 @@ USAGE="  Piped from curl, the flags go after: bash -s -- --yes
 REPO_URL="${CLAUDE_RC_REPO:-https://github.com/8bit-industries/claude-rc.git}"
 BIN="$HOME/.local/bin"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-DEFAULT_DIR="$HOME/.local/share/claude-rc"
+DEFAULT_DIR="$HOME/.8bit/claude-rc"
 SETUP_URL="https://code.claude.com/docs/en/setup"
 DIR="" # the checkout the links point into
 
@@ -614,10 +614,9 @@ location() {
   else
     # shellcheck disable=SC2088  # the labels the list shows, not paths
     choose_one "Where should the checkout go?" \
-      "$(tilde "$DEFAULT_DIR")|the default" \
-      "~/.claude-rc|in your home folder" \
-      "~/Developer/claude-rc|next to your projects" \
-      "somewhere else|type a folder" || exit 1
+      "$(tilde "$DEFAULT_DIR")|the default: press Enter" \
+      "~/.local/share/claude-rc|" \
+      "somewhere else|you type a folder" || exit 1
     case "$PICKED_ONE" in
       "somewhere else")
         ask where "Folder:" || where=""
