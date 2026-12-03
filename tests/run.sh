@@ -39,15 +39,15 @@ error() { printf '  %s❌ %s%s\n' "$ERROR" "$1" "$RESET" >&2; }
 # Pipeline's only warns: the tests may still pass, the Pipeline decides.
 if ! command -v bats > /dev/null; then
   error "bats not installed: install the pinned release with"
-  note "tests/install-bats.sh ~/.local"
-  note "then put ~/.local/bin on your PATH"
+  note "tests/install-bats.sh ~/.local" >&2
+  note "then put ~/.local/bin on your PATH" >&2
   exit 1
 fi
 pinned=$("$here/install-bats.sh" --version)
 installed=$(bats --version)
 installed=${installed#Bats }
 if [ "$installed" != "$pinned" ]; then
-  warn "bats ${installed} here, the Pipeline runs ${pinned}: tests/install-bats.sh installs it"
+  warn "bats ${installed} here, the Pipeline runs ${pinned}: tests/install-bats.sh installs it" >&2
 fi
 
 # ── run ─────────────────────────────────────────────────────────────────────
