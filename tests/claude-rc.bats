@@ -342,6 +342,7 @@ gitc() { git -c user.name=test -c user.email=test@example.com -c core.hooksPath=
   has "claude-rc restart --all"
   lacks "restarted app"
   rc update --yes
+  has "❔ Restart the 1 running servers now? [Y/n] yes (--yes)"
   has "restarted app"
   grep -qxF "restart $(unit "$HOME/app")" "$STUB_STATE/log" || fail "not restarted"
 }

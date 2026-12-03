@@ -36,14 +36,16 @@ if [[ -t 1 ]]; then GREEN=$'\e[32m'; RED=$'\e[31m'; BLUE=$'\e[34m'; DIM=$'\e[2m'
 else GREEN=""; RED=""; BLUE=""; DIM=""; RESET=""; fi
 # Warnings and errors go to stderr, so they are coloured when it's a
 # terminal: a warning in bold amber (bold yellow without 256 colours), an
-# error in bold red, as the installers show them.
+# error in bold red, as the walkthroughs show them.
 if [[ -t 2 ]]; then
   if (( $(tput colors 2>/dev/null || echo 0) >= 256 )); then AMBER=$'\e[1;38;5;214m'; else AMBER=$'\e[1;33m'; fi
   ERROR=$'\e[1;31m' OFF=$'\e[0m'
 else AMBER="" ERROR="" OFF=""; fi
 ok()    { printf '  %s✓ %s%s %s\n' "$GREEN" "$1" "$RESET" "$2"; }
+note()  { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$OFF" >&2; }
-die()   { printf '%s❌ claude-rc: %s%s\n' "$ERROR" "$1" "$OFF" >&2; exit 1; }
+error() { printf '%s❌ claude-rc: %s%s\n' "$ERROR" "$1" "$OFF" >&2; }
+die()   { error "$1"; exit 1; }
 tilde() { printf '%s' "${1/#$HOME/\~}"; }
 nothing() { printf '  %snothing to do%s\n' "$DIM" "$RESET"; }
 
@@ -54,68 +56,195 @@ usage() {
 # help: the comment at the top of this file.
 help() { awk 'NR > 2 { if (!/^#/) exit; sub(/^#/, ""); sub(/^ /, ""); print }' "$0"; }
 
-ALL=""   # --all: take every candidate instead of showing a checklist
-# interactive: a human is at a terminal to tick a checklist.
+ALL=""   # --all: take every candidate instead of showing a list
+# interactive: a human is at a terminal to tick a list.
 interactive() { [[ -t 0 && -t 2 ]]; }
 
-# ── Checklist ─────────────────────────────────────────────────────────────
+# The questions section of the walkthrough library, copied verbatim from
+# 8bit-industries/skills, docs/agents/walkthrough/base.sh: change it there,
+# then copy it again. --all and update --yes set YES.
 
-# checklist "PROMPT" ON LABEL...: an arrow-key checklist on the terminal.
-# LABEL is "text" or "text<TAB>hint"; ON (1/0) is whether items start
-# ticked. Prints the ticked items' indexes; fails when cancelled with q.
-checklist() {
-  local prompt="$1" on="$2"; shift 2
-  local -a names=() hints=() ticked=()
-  local item i n cur=0 key rest box mark
+# ── questions ─────────────────────────────────────────────────────────────
+# Every question a walkthrough asks, in one look: a blue ❔. A script that is
+# not a walkthrough may copy this section alone, from here to the end
+# marker; it needs DIM, RESET, BLUE, GREEN, note and error.
+#
+# With --yes (YES=1) nothing waits: each question shows what it took.
+#   confirm  no          want         yes
+#   ask      the current value, or fails without one
+#   choose_one  the first item       choose_many  the items ticked at start
+YES="${YES:-0}"
+
+# _existing KEY: KEY's value in ENV_FILE, if any, with write_env's single
+# quotes or a plain dotenv double-quoted value undone.
+_existing() {
+  [[ -f "${ENV_FILE:-}" ]] || return 1
+  local line value sq="'\\''"; line=$(grep -E "^${1}=" "$ENV_FILE" | tail -n1) || return 1
+  value="${line#*=}"
+  if [[ "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; value="${value//"$sq"/\'}"
+  elif [[ "$value" == \"*\" ]]; then
+    value="${value:1:${#value}-2}"
+    [[ "$value" == *[\\\$\"]* ]] && return 1   # escapes, $ or ": can't decode safely; ask again
+  fi
+  printf '%s' "$value"
+}
+
+# _took "question" "answer": a question --yes answered, and how.
+_took() { printf '  %s❔ %s%s %s%s (--yes)%s\n' "$BLUE" "$1" "$RESET" "$DIM" "$2" "$RESET"; }
+
+# confirm "question": yes or no, Enter means no. Succeeds on yes.
+confirm() {
+  local reply=""
+  if (( YES )); then _took "$1 [y/N]" no; return 1; fi
+  printf '  %s❔ %s [y/N]%s ' "$BLUE" "$1" "$RESET"
+  read -r reply || true
+  [[ "$reply" =~ ^[Yy] ]]
+}
+
+# want "question": yes or no, Enter means yes. Succeeds on yes.
+want() {
+  local reply=""
+  if (( YES )); then _took "$1 [Y/n]" yes; return 0; fi
+  printf '  %s❔ %s [Y/n]%s ' "$BLUE" "$1" "$RESET"
+  read -r reply || true
+  [[ ! "$reply" =~ ^[Nn] ]]
+}
+
+# ask KEY "question": a line of text into $KEY, edited with Readline. The
+# value already in ENV_FILE is the default: Enter keeps it.
+ask() {
+  local key="$1" prompt="$2" current input s=$'\001' e=$'\002' p rc=0
+  current=$(_existing "$key" || true)
+  if (( YES )); then
+    if [[ -z "$current" ]]; then error "${prompt%:}: none saved yet; run it without --yes"; return 1; fi
+    _took "$prompt" "$current"; printf -v "$key" '%s' "$current"; return 0
+  fi
+  # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
+  p="  $s$BLUE$e❔ $prompt$s$RESET$e "
+  [[ -n "$current" ]] && p+="$s$DIM${e}[Enter keeps current]$s$RESET$e "
+  read -e -r -p "$p" input || rc=1
+  if (( rc )) && [[ -z "$input" ]]; then return 1; fi
+  [[ -z "$input" && -n "$current" ]] && input="$current"
+  printf -v "$key" '%s' "$input"
+}
+
+# ask_secret KEY "question": as ask, but nothing shows as it is typed.
+ask_secret() {
+  local key="$1" prompt="$2" current input rc=0
+  current=$(_existing "$key" || true)
+  if (( YES )); then
+    if [[ -z "$current" ]]; then error "${prompt%:}: none saved yet; run it without --yes"; return 1; fi
+    _took "$prompt" "kept"; printf -v "$key" '%s' "$current"; return 0
+  fi
+  printf '  %s❔ %s%s ' "$BLUE" "$prompt" "$RESET"
+  [[ -n "$current" ]] && printf '%s[Enter keeps current]%s ' "$DIM" "$RESET"
+  read -rs input || rc=1
+  printf '\n'
+  if (( rc )) && [[ -z "$input" ]]; then return 1; fi
+  [[ -z "$input" && -n "$current" ]] && input="$current"
+  printf -v "$key" '%s' "$input"
+}
+
+# The lists: drawn in place, read from the keyboard. ↑↓ (or k j) move, space
+# ticks, a ticks all or none, Enter goes on, q cancels.
+PICKED=()     # choose_many: the ticked labels, in list order
+LEFT_OUT=()   # choose_many: the others
+PICKED_ONE="" # choose_one: the label picked
+
+# A list hides the cursor and turns off line wrap: both come back however
+# the script ends.
+trap '[[ -t 1 ]] && printf "\e[?25h\e[?7h"' EXIT
+trap 'exit 130' INT
+
+# _list many|one "question" "label|description[|off]" ...: draws the list and
+# reads keys until Enter. With many, an item ending in |off starts unticked.
+# Fails when q cancels it.
+_list() {
+  local mode="$1" question="$2" item i n cur=0 key rest width=0 hint all mark tick cols room desc rest_
+  shift 2
+  local labels=() descs=() ticks=()
   for item in "$@"; do
-    names+=("${item%%$'\t'*}")
-    [[ "$item" == *$'\t'* ]] && hints+=("${item#*$'\t'}") || hints+=("")
-    ticked+=("$on")
+    labels+=("${item%%|*}")
+    rest_=${item#*|}; [[ "$item" == *"|"* ]] || rest_=""
+    if [[ "$rest_" == *"|off" ]]; then descs+=("${rest_%|off}"); ticks+=(0); else descs+=("$rest_"); ticks+=(1); fi
+    if (( ${#labels[-1]} > width )); then width=${#labels[-1]}; fi
   done
-  n=${#names[@]}
-  # Rows that fit under the prompt; the list scrolls past that.
-  local rows top=0 lines
-  lines=$(stty size < /dev/tty 2>/dev/null); lines=${lines%% *}; [[ "$lines" =~ ^[0-9]+$ ]] || lines=24
-  rows=$(( lines - 6 )); (( rows < 3 )) && rows=3; (( rows > n )) && rows=$n
-  exec 3>/dev/tty
-  printf '\n  %s❔ %s%s\n' "$BLUE" "$prompt" "$RESET" >&3
-  printf '  %s↑/↓ move · space tick · a all/none · enter confirm · q cancel%s\n' "$DIM" "$RESET" >&3
-  printf '\e[?25l' >&3   # hide the cursor while drawing
-  trap 'printf "\e[?25h" >&3' RETURN
-  trap 'printf "\e[?25h\n" >&3; exit 130' INT TERM   # Ctrl-C: show the cursor again
-  _draw() {
-    (( cur < top )) && top=$cur
-    (( cur >= top + rows )) && top=$(( cur - rows + 1 ))
-    for ((i = top; i < top + rows; i++)); do
-      (( ticked[i] )) && box="[x]" || box="[ ]"
-      (( i == cur )) && mark="›" || mark=" "
-      local more=""
-      (( i == top && top > 0 )) && more=" ↑"
-      (( i == top + rows - 1 && top + rows < n )) && more=" ↓"
-      printf '\r\e[K  %s %s %s %s%s%s%s\n' "$mark" "$box" "${names[i]}" "$DIM" "${hints[i]}" "$more" "$RESET" >&3
-    done
-  }
-  _draw
+  n=${#labels[@]}
+  hint="↑↓ move · enter pick · q cancel"
+  [[ $mode == many ]] && hint="↑↓ move · space tick · a all · enter ok · q cancel"
+  printf '  %s❔ %s%s   %s%s%s\n\n' "$BLUE" "$question" "$RESET" "$DIM" "$hint" "$RESET"
+  # A line wider than the terminal would wrap and take two rows, and the
+  # redraw, n rows up, would then start too low: cut each description to
+  # fit, and turn off wrapping while the list is up.
+  cols=$(tput cols 2>/dev/null || echo 80)
+  room=$(( cols - width - 11 ))
+  [[ -t 1 ]] && printf '\e[?25l\e[?7l'
+  # --yes draws the list once, as it starts, and takes it: Enter.
+  if (( YES )); then key=""; else key=x; fi
   while :; do
-    IFS= read -rsn1 key < /dev/tty || return 1
+    for ((i = 0; i < n; i++)); do
+      desc=${descs[i]}
+      if (( ${#desc} > room )); then
+        if (( room > 1 )); then desc="${desc:0:room-1}…"; else desc=""; fi
+      fi
+      mark="  " tick=""
+      if (( i == cur )); then mark="$BLUE❯$RESET "; fi
+      if [[ $mode == many ]]; then
+        if (( ticks[i] )); then tick="${GREEN}[x]${RESET} "; else tick="[ ] "; fi
+      fi
+      printf '\e[2K  %s%s%-*s  %s%s%s\n' "$mark" "$tick" "$width" "${labels[i]}" "$DIM" "$desc" "$RESET"
+    done
+    if [[ -z "$key" ]]; then break; fi
+    IFS= read -rsn1 key || key=""
+    if [[ $key == $'\e' ]]; then
+      IFS= read -rsn2 -t 0.05 rest || rest=""
+      key+=$rest
+    fi
     case "$key" in
-      $'\e') IFS= read -rsn2 -t 0.05 rest < /dev/tty || true
-              case "$rest" in '[A') (( cur = (cur + n - 1) % n ));; '[B') (( cur = (cur + 1) % n ));; esac ;;
-      k) (( cur = (cur + n - 1) % n )) ;;
-      j) (( cur = (cur + 1) % n )) ;;
-      ' ') (( ticked[cur] = !ticked[cur] )) ;;
-      a) local any=0
-         for ((i = 0; i < n; i++)); do (( ticked[i] )) || any=1; done
-         for ((i = 0; i < n; i++)); do ticked[i]=$any; done ;;
+      $'\e[A' | k) cur=$(((cur - 1 + n) % n)) ;;
+      $'\e[B' | j) cur=$(((cur + 1) % n)) ;;
+      ' ') if [[ $mode == many ]]; then ticks[cur]=$((1 - ticks[cur])); fi ;;
+      a | A)
+        if [[ $mode == many ]]; then
+          all=1
+          for ((i = 0; i < n; i++)); do (( ticks[i] )) || all=0; done
+          for ((i = 0; i < n; i++)); do ticks[i]=$((1 - all)); done
+        fi
+        ;;
+      q | Q)
+        [[ -t 1 ]] && printf '\e[?25h\e[?7h'
+        note "cancelled"
+        return 1
+        ;;
       '') break ;;
-      q) printf '  %scancelled%s\n' "$DIM" "$RESET" >&3; return 1 ;;
     esac
-    printf '\e[%dA' "$rows" >&3
-    _draw
+    printf '\e[%dA' "$n"
   done
-  for ((i = 0; i < n; i++)); do (( ticked[i] )) && printf '%s\n' "$i"; done
+  [[ -t 1 ]] && printf '\e[?25h\e[?7h'
+  # shellcheck disable=SC2034  # read by the script, below the marker
+  PICKED=() LEFT_OUT=() PICKED_ONE="${labels[cur]}"
+  for ((i = 0; i < n; i++)); do
+    if (( ticks[i] )); then PICKED+=("${labels[i]}"); else LEFT_OUT+=("${labels[i]}"); fi
+  done
   return 0
 }
+
+# choose_one "question" "label|description" ...: a radio list, the first item
+# picked to start with. Sets PICKED_ONE.
+choose_one() { _list one "$@"; }
+
+# choose_many "question" "label|description[|off]" ...: a checkbox list,
+# every item ticked to start with but those ending in |off. Sets PICKED and
+# LEFT_OUT.
+choose_many() { _list many "$@"; }
+
+# picked LABEL: whether the last choose_many ticked LABEL.
+picked() {
+  local p
+  for p in "${PICKED[@]}"; do [[ "$p" == "$1" ]] && return 0; done
+  return 1
+}
+# ── end of questions ──────────────────────────────────────────────────────
 
 # ── Folders ───────────────────────────────────────────────────────────────
 
@@ -288,21 +417,28 @@ pick() {
   choose "$prompt" "$on" "${cands[@]+"${cands[@]}"}"
 }
 
-# choose "PROMPT" ON DIR...: all DIRs with --all, else the ticked ones.
+# choose "PROMPT" ON DIR...: all DIRs with --all, else the ones ticked in a
+# list; ON (1/0) is whether they start ticked. Prints the DIRs. Called in
+# $( ), so the list draws on the terminal itself.
 choose() {
   local prompt="$1" on="$2"; shift 2
-  local d i picked
+  local d i
   (( $# )) || return 0
   if [[ -n "$ALL" ]]; then
     printf '%s\n' "$@"
     return 0
   fi
   interactive || die "pick folders in a terminal, name them, or pass --all"
-  local -a dirs=("$@") items=()
-  for d in "$@"; do items+=("$(label "$d")"$'\t'"$(tilde "$d")"); done
-  picked=$(checklist "$prompt" "$on" "${items[@]}") || exit 1
-  [[ -n "$picked" ]] || return 0
-  while IFS= read -r i; do printf '%s\n' "${dirs[i]}"; done <<< "$picked"
+  local -a dirs=("$@") items=() labels=()
+  for d in "$@"; do
+    labels+=("$(label "$d")")
+    items+=("${labels[-1]}|$(tilde "$d")$( (( on )) || printf '|off')")
+  done
+  choose_many "$prompt" "${items[@]}" > /dev/tty || exit 1
+  for ((i = 0; i < ${#dirs[@]}; i++)); do
+    picked "${labels[i]}" && printf '%s\n' "${dirs[i]}"
+  done
+  return 0
 }
 
 any()         { return 0; }
@@ -338,9 +474,7 @@ ensure_login() {
   claude_logged_in && return 0
   warn "the claude CLI isn't logged in, so the servers can't register"
   if [[ -t 0 ]]; then
-    printf '  %s❔ Log in now? (opens your browser) [y/N] %s' "$BLUE" "$RESET"
-    local reply=""; read -r reply || true
-    if [[ "$reply" =~ ^[Yy] ]] && claude auth login && claude_logged_in; then
+    if confirm "Log in now? It opens your browser." && claude auth login && claude_logged_in; then
       ok "logged in" ""; return 0
     fi
   fi
@@ -352,9 +486,7 @@ offer_linger() {
   [[ -t 0 ]] || return 0
   [[ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" == yes ]] && return 0
   printf '\n  %sThe servers start every time you log in.%s\n' "$DIM" "$RESET"
-  printf '  %s❔ Start them at boot instead, before you log in? [y/N] %s' "$BLUE" "$RESET"
-  local reply=""; read -r reply || true
-  [[ "$reply" =~ ^[Yy] ]] || return 0
+  confirm "Start them at boot instead, before you log in?" || return 0
   loginctl enable-linger "$USER" && ok "enabled" "lingering: the servers start at boot"
 }
 
@@ -409,9 +541,8 @@ offer_start() {
     printf '  %sStart them with claude-rc enable and claude-rc start.%s\n' "$DIM" "$RESET"
     return 0
   fi
-  printf '\n  %s❔ Start them now and on every startup? [Y/n] %s' "$BLUE" "$RESET"
-  local reply=""; read -r reply || true
-  if [[ "$reply" =~ ^[Nn] ]]; then
+  printf '\n'
+  if ! want "Start them now and on every startup?"; then
     printf '  %sStart them later with claude-rc enable and claude-rc start.%s\n' "$DIM" "$RESET"
     return 0
   fi
@@ -436,9 +567,7 @@ open_trust() {
 
 # ask_trust DIR: offer to open claude in DIR to trust it.
 ask_trust() {
-  printf '  %s❔ Open claude there now to trust it? [y/N] %s' "$BLUE" "$RESET"
-  local reply=""; read -r reply || true
-  [[ "$reply" =~ ^[Yy] ]] && open_trust "$1"
+  confirm "Open claude there now to trust it?" && open_trust "$1"
 }
 
 cmd_trust() {
@@ -537,7 +666,7 @@ cmd_logs() {
 # so a changed unit takes effect, and restart the running servers: asked in
 # a terminal, at once with --yes (or --all), and only said otherwise.
 cmd_update() {
-  local checkout old new d reply=""
+  local checkout old new d
   local -a up=()
   checkout=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)
   [[ -e "$checkout/.git" ]] || die "$(tilde "$checkout") is not a git checkout: run the installer again"
@@ -558,17 +687,14 @@ cmd_update() {
     [[ -n "$d" ]] && active "$d" && up+=("$d")
   done < <(installed)
   (( ${#up[@]} )) || return 0
-  if [[ -z "$ALL" ]]; then
-    if ! [[ -t 0 ]]; then
-      printf '  %sRestart the running servers to use it: claude-rc restart --all%s\n' "$DIM" "$RESET"
-      return 0
-    fi
-    printf '\n  %s❔ Restart the %d running servers now? [Y/n] %s' "$BLUE" "${#up[@]}" "$RESET"
-    read -r reply || true
-    if [[ "$reply" =~ ^[Nn] ]]; then
-      printf '  %sRestart them later with claude-rc restart --all.%s\n' "$DIM" "$RESET"
-      return 0
-    fi
+  if ! (( YES )) && ! [[ -t 0 ]]; then
+    note "Restart the running servers to use it: claude-rc restart --all"
+    return 0
+  fi
+  printf '\n'
+  if ! want "Restart the ${#up[@]} running servers now?"; then
+    note "Restart them later with claude-rc restart --all."
+    return 0
   fi
   for d in "${up[@]}"; do
     if do_restart "$d"; then ok "restarted" "$(label "$d")"
@@ -682,7 +808,7 @@ case "$cmd" in
 esac
 args=()
 for a in "$@"; do
-  if [[ "$a" == --all || ( "$cmd" == update && ( "$a" == --yes || "$a" == -y ) ) ]]; then ALL=1; else args+=("$a"); fi
+  if [[ "$a" == --all || ( "$cmd" == update && ( "$a" == --yes || "$a" == -y ) ) ]]; then ALL=1 YES=1; else args+=("$a"); fi
 done
 set -- ${args[@]+"${args[@]}"}
 
