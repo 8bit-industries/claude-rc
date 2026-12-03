@@ -1,4 +1,4 @@
-# 🤖🕹️ claude-rc
+# 🕹️ claude-rc
 
 Start Claude Code sessions on your own machine from your phone or browser,
 in any folder you choose.
