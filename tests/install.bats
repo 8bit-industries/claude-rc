@@ -39,6 +39,23 @@ config_file() { printf '%s/.config/claude-rc/config.json' "$HOME"; }
   grep -q mine "$(config_file)" || fail "the edited config was replaced"
 }
 
+@test "installer clones and updates its own repository under a git hook's variables" {
+  # A git hook hands down the repository being committed; neither the clone
+  # nor the update of it may land in that repository or touch its index.
+  local hooked="$BATS_TEST_TMPDIR/hooked" cmd
+  git init -q "$hooked"
+  printf -v cmd 'cat %q | GIT_DIR=%q GIT_INDEX_FILE=%q CLAUDE_RC_REPO=%q bash' \
+    "$REPO_ROOT/install.sh" "$hooked/.git" "$hooked/.git/index" "$REPO_ROOT"
+  tty_run '\r\r2\r\r\r\r\rn\r' "$cmd"
+  has "cloned claude-rc → ~/.claude-rc"
+  [[ -f "$HOME/.claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.claude-rc"
+  # Again: the checkout is updated, and the config kept.
+  tty_run '\r\r2\r\r\r\rn\r\rn\r' "$cmd"
+  has "updated ~/.claude-rc"
+  [[ ! -e "$hooked/.git/index" ]] || fail "the hook's index was written"
+  [[ -z "$(git -C "$hooked" rev-parse --verify -q HEAD)" ]] || fail "the hook's repository got commits"
+}
+
 @test "installer from a checkout skips location and download" {
   local cmd; printf -v cmd 'bash %q' "$REPO_ROOT/install.sh"
   tty_run '\r\r\r\rn\r' "$cmd"

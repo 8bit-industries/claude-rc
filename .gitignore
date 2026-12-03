@@ -146,3 +146,6 @@ shellcheckrc
 # actionlint
 .github/actionlint.yaml
 .github/actionlint.yml
+
+# Worktrees, by the git workflow guide
+.worktrees/

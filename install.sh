@@ -267,6 +267,14 @@ check_tools() {
 # fetch DIR: clone the repository into DIR, or update the checkout there.
 fetch() {
   local dir="$1"
+  # The checkout is a repository of its own, whatever a git hook hands down:
+  # its GIT_DIR, GIT_INDEX_FILE and the rest would override `git -C` and
+  # point at the repository being committed. The settings of `git -c` stay.
+  # Not with mapfile, as actions' scripts do: under `curl | bash`, mapfile
+  # makes bash lose a key typed at the next prompt. The names hold no space.
+  # shellcheck disable=SC2207
+  git_local=($(git rev-parse --local-env-vars 2>/dev/null | grep -vxE 'GIT_CONFIG_(PARAMETERS|COUNT)' || true))
+  unset "${git_local[@]}" git_local
   if [[ -d "$dir/.git" ]]; then
     git -C "$dir" pull --quiet --ff-only
     printf '  %s✓ updated%s %s\n' "$GREEN" "$RESET" "$(tilde "$dir")"
