@@ -178,6 +178,22 @@ setup() { load helper; }
   lacks "command not found"
 }
 
+@test "the checklist cuts a description by its columns, under a C locale too" {
+  local box="$HOME/📦 boxes and more boxes" cmd
+  folder "$HOME/app" "$box"
+  trust "$HOME/app" "$box"
+  rc install "$HOME/app" "$box"
+  # 40 columns, less the label column (22) and the row's 11, leave 7: the
+  # emoji counts two, so its description is cut whole, after ~/📦 b.
+  printf -v cmd '%q ' "$RC" start
+  tty_run 'q' "stty cols 40; TERM=xterm LC_ALL=C $cmd"
+  # shellcheck disable=SC2088  # the ~ claude-rc prints, not a path
+  has "~/app"
+  # shellcheck disable=SC2088
+  has "~/📦 b…"
+  lacks "command not found"
+}
+
 # ── start, stop, enable, disable ────────────────────────────────────────────────
 
 @test "start and stop only run or stop" {
