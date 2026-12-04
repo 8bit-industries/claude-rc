@@ -22,12 +22,12 @@ WorkingDirectory=/%I
 # A login shell picks up the user's PATH (nvm, pnpm, dotnet tools...); the
 # user manager's own PATH has none of them.
 #
-# In a git repo each on-demand session gets its own worktree; elsewhere it
-# runs in the folder itself. The pre-created session is named "<folder>
-# agent" (claude-rc sets CLAUDE_RC_NAME in a drop-in, with the path for
-# folders that share a name). An empty instance would be / itself: refused,
-# and not retried (exit 2).
-ExecStart=/bin/bash -lc '[[ "$$PWD" != / ]] || { echo "claude-rc: no folder given" >&2; exit 2; }; spawn=same-dir; [[ -e .git ]] && spawn=worktree; exec claude remote-control --name "$${CLAUDE_RC_NAME:-$${PWD##*/} agent}" --spawn "$$spawn"'
+# Every session runs in the folder itself (--spawn same-dir): claude-rc
+# makes no worktrees, whether the folder is a git repo or not. The
+# pre-created session is named "<folder> agent" (claude-rc sets
+# CLAUDE_RC_NAME in a drop-in, with the path for folders that share a name).
+# An empty instance would be / itself: refused, and not retried (exit 2).
+ExecStart=/bin/bash -lc '[[ "$$PWD" != / ]] || { echo "claude-rc: no folder given" >&2; exit 2; }; exec claude remote-control --name "$${CLAUDE_RC_NAME:-$${PWD##*/} agent}" --spawn same-dir'
 Restart=on-failure
 RestartPreventExitStatus=2
 RestartSec=30

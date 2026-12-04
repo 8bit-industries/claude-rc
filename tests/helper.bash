@@ -21,7 +21,12 @@ RC="$REPO_ROOT/src/claude-rc"
 export HOME="$BATS_TEST_TMPDIR/home" STUB_STATE="$BATS_TEST_TMPDIR/systemd"
 mkdir -p "$HOME" "$STUB_STATE/active" "$STUB_STATE/enabled"
 : > "$STUB_STATE/log"
-unset XDG_CONFIG_HOME XDG_STATE_HOME CLAUDE_RC_CONFIG STUB_LOGGED_OUT STUB_LINGER STUB_ACCEPT_TRUST
+unset XDG_CONFIG_HOME XDG_STATE_HOME STUB_LOGGED_OUT STUB_LINGER STUB_ACCEPT_TRUST
+# What git hands a commit hook (GIT_DIR, GIT_INDEX_FILE and the rest), as the
+# test-shell hook runs these tests: kept, a fixture's git commands would act
+# on the commit being made, and replace its index.
+# shellcheck disable=SC2046  # one variable name per line
+unset $(git rev-parse --local-env-vars)
 export PATH="$REPO_ROOT/tests/stubs:$PATH"
 
 # ── running ─────────────────────────────────────────────────────────────────
@@ -56,12 +61,6 @@ tty_run() {
 }
 
 # ── fixtures ────────────────────────────────────────────────────────────────
-
-# config <json>: the user's config.
-config() {
-  mkdir -p "$HOME/.config/claude-rc"
-  printf '%s\n' "$1" > "$HOME/.config/claude-rc/config.json"
-}
 
 # folder <path>... / repo <path>...: plain folders / git repositories.
 folder() { local d; for d in "$@"; do mkdir -p "$d"; done; }

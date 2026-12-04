@@ -1,42 +1,65 @@
 #!/usr/bin/env bats
-# install.sh: unattended, piped from curl, and from a checkout.
+# install.sh: with --yes, piped from curl, and from a checkout.
 
 setup() { load helper; }
 
-# config_file: where install.sh puts the user's config.
-config_file() { printf '%s/.config/claude-rc/config.json' "$HOME"; }
+# upstream: a clone of this repository on a main branch, for the installer to
+# clone and later pull, as it clones GitHub's. Not $REPO_ROOT itself: a
+# Pipeline checks a pull request out detached, and a clone of that has no
+# branch to pull.
+upstream() {
+  local dir="$BATS_TEST_TMPDIR/upstream"
+  [[ -d "$dir" ]] || { git clone -q "$REPO_ROOT" "$dir" && git -C "$dir" checkout -q -B main; }
+  printf '%s' "$dir"
+}
 
-@test "installer unattended links and creates the config" {
-  run "$REPO_ROOT/install.sh" --unattended < /dev/null
+@test "installer with --yes links and creates no config" {
+  run "$REPO_ROOT/install.sh" --yes < /dev/null
   status_is 0
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$REPO_ROOT/src/claude-rc" ]] || fail "claude-rc not linked: $output"
   [[ "$(readlink "$HOME/.config/systemd/user/claude-rc@.service")" == "$REPO_ROOT/src/claude-rc@.service" ]] || fail "unit not linked"
-  cmp -s "$(config_file)" "$REPO_ROOT/src/config.default.json" || fail "config not created from the default"
-  lacks "Stage"
-  printf '{"lookIn": ["mine"]}\n' > "$(config_file)"
-  run "$REPO_ROOT/install.sh" --unattended < /dev/null
+  [[ ! -e "$HOME/.config/claude-rc" ]] || fail "a config was created"
+  # Every screen, with what --yes took, and no question waiting.
+  has "CLAUDE-RC INSTALLER · stage 2/2"
+  has "✔ done · 2 stages"
+  grep -qE "^  claude-rc +→ ~/.local/bin/claude-rc$" <<< "$output" || fail "no summary line for claude-rc"
+  run "$REPO_ROOT/install.sh" -y < /dev/null
   status_is 0
-  grep -q mine "$(config_file)" || fail "unattended run replaced the config"
+}
+
+@test "installer with --yes from GitHub clones to the default without a terminal" {
+  run bash -c "cat $(printf %q "$REPO_ROOT/install.sh") | CLAUDE_RC_REPO=$(printf %q "$(upstream)") bash -s -- --yes" < /dev/null
+  status_is 0
+  # shellcheck disable=SC2088  # the literal ~ the installer prints
+  has "using ~/.8bit/claude-rc"
+  [[ -f "$HOME/.8bit/claude-rc/src/claude-rc" ]] || fail "not cloned to the default"
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.8bit/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
+}
+
+@test "installer -h prints the usage, and refuses an unknown flag" {
+  run "$REPO_ROOT/install.sh" -h
+  status_is 0
+  has "Usage: install.sh [-y | --yes] [-h | --help]"
+  run "$REPO_ROOT/install.sh" --frobnicate < /dev/null
+  status_is 2
+  has "❌ unknown flag --frobnicate"
 }
 
 @test "installer piped from curl asks where and installs" {
-  local cmd; printf -v cmd 'cat %q | CLAUDE_RC_REPO=%q bash' "$REPO_ROOT/install.sh" "$REPO_ROOT"
-  # Banner, prerequisites, location 2 (~/.claude-rc), download, link,
-  # config (new, so no question), next: don't run install now.
-  tty_run '\r\r2\r\r\r\r\rn\r' "$cmd"
-  has "Stage 2/6 · Location"
-  has "cloned claude-rc → ~/.claude-rc"
-  has "Setup complete"
-  [[ -f "$HOME/.claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.claude-rc"
-  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
-  [[ -f "$(config_file)" ]] || fail "config not created"
-  # Again, with an edited config: the checkout is updated, and the config
-  # is kept when replacing it is declined.
-  printf '{"lookIn": ["mine"]}\n' > "$(config_file)"
-  tty_run '\r\r2\r\r\r\rn\r\rn\r' "$cmd"
-  has "updated ~/.claude-rc"
-  has "already exists"
-  grep -q mine "$(config_file)" || fail "the edited config was replaced"
+  local cmd; printf -v cmd 'cat %q | CLAUDE_RC_REPO=%q bash' "$REPO_ROOT/install.sh" "$(upstream)"
+  # Contents, prerequisites, location: the second item (~/.local/share/claude-rc), download, link.
+  tty_run '\r\r\e[B\r\r\r\r' "$cmd"
+  has "CLAUDE-RC INSTALLER"
+  has "CLAUDE-RC INSTALLER · stage 2/4"
+  has "cloned claude-rc → ~/.local/share/claude-rc"
+  has "✔ done · 4 stages"
+  [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
+  [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
+  has "claude-rc install"
+  [[ ! -e "$HOME/.config/claude-rc" ]] || fail "a config was created"
+  # Again: the checkout is updated.
+  tty_run '\r\r\e[B\r\r\r\r' "$cmd"
+  has "updated ~/.local/share/claude-rc"
 }
 
 @test "installer clones and updates its own repository under a git hook's variables" {
@@ -45,21 +68,22 @@ config_file() { printf '%s/.config/claude-rc/config.json' "$HOME"; }
   local hooked="$BATS_TEST_TMPDIR/hooked" cmd
   git init -q "$hooked"
   printf -v cmd 'cat %q | GIT_DIR=%q GIT_INDEX_FILE=%q CLAUDE_RC_REPO=%q bash' \
-    "$REPO_ROOT/install.sh" "$hooked/.git" "$hooked/.git/index" "$REPO_ROOT"
-  tty_run '\r\r2\r\r\r\r\rn\r' "$cmd"
-  has "cloned claude-rc → ~/.claude-rc"
-  [[ -f "$HOME/.claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.claude-rc"
-  # Again: the checkout is updated, and the config kept.
-  tty_run '\r\r2\r\r\r\rn\r\rn\r' "$cmd"
-  has "updated ~/.claude-rc"
+    "$REPO_ROOT/install.sh" "$hooked/.git" "$hooked/.git/index" "$(upstream)"
+  tty_run '\r\r\e[B\r\r\r\r' "$cmd"
+  has "cloned claude-rc → ~/.local/share/claude-rc"
+  [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
+  # Again: the checkout is updated.
+  tty_run '\r\r\e[B\r\r\r\r' "$cmd"
+  has "updated ~/.local/share/claude-rc"
   [[ ! -e "$hooked/.git/index" ]] || fail "the hook's index was written"
   [[ -z "$(git -C "$hooked" rev-parse --verify -q HEAD)" ]] || fail "the hook's repository got commits"
 }
 
 @test "installer from a checkout skips location and download" {
   local cmd; printf -v cmd 'bash %q' "$REPO_ROOT/install.sh"
-  tty_run '\r\r\r\rn\r' "$cmd"
-  has "Stage 2/4 · Link"
+  tty_run '\r\r\r' "$cmd"
+  has "CLAUDE-RC INSTALLER · stage 2/2"
+  has "Links"
   lacks "Location"
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$REPO_ROOT/src/claude-rc" ]] || fail "not linked from this checkout"
 }

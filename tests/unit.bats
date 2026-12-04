@@ -13,10 +13,10 @@ exec_start() {
   grep '^claude remote-control' "$STUB_STATE/log" | tail -1
 }
 
-@test "unit uses worktrees only in git repos" {
+@test "unit always runs sessions in place" {
   repo "$HOME/app"
   folder "$HOME/notes"
-  [[ "$(exec_start "$HOME/app")" == "claude remote-control --name app agent --spawn worktree" ]] \
+  [[ "$(exec_start "$HOME/app")" == "claude remote-control --name app agent --spawn same-dir" ]] \
     || fail "git repo: $(exec_start "$HOME/app")"
   [[ "$(exec_start "$HOME/notes")" == "claude remote-control --name notes agent --spawn same-dir" ]] \
     || fail "plain folder: $(exec_start "$HOME/notes")"
