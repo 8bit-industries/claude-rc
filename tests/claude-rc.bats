@@ -173,6 +173,9 @@ setup() { load helper; }
   not_active "$HOME/app"
   is_active "$HOME/web"
   lacks "other"
+  # shellcheck disable=SC2088  # the ~ claude-rc prints, not a path
+  has "~/web"              # each row's description, drawn
+  lacks "command not found"
 }
 
 # ── start, stop, enable, disable ────────────────────────────────────────────────
