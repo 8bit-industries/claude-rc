@@ -5,20 +5,38 @@
 # https://github.com/mattpocock/skills/tree/main/skills/engineering/wizard
 #
 # Everything above the "STEPS" marker is the walkthrough library, a verbatim
-# copy of base.sh in 8bit-industries/skills, docs/agents/walkthrough/. Never
-# edit it here: change base.sh there, then copy it again. The script's own
-# settings and stages go below the marker.
+# copy of docs/agents/walkthrough/base.sh in the 8bit-industries/skills
+# repository. Never edit it in a walkthrough: change it in skills, then copy
+# it again into every walkthrough. Fetch the current one with:
+#   gh api repos/8bit-industries/skills/contents/docs/agents/walkthrough/base.sh -H "Accept: application/vnd.github.raw"
+# The script's own settings and stages go below the marker.
 
 set -euo pipefail
 
+# bash 4.4 or newer: before it, set -u treats an empty array as unset, and
+# macOS's /bin/bash is 3.2. On a Mac, install a newer bash with Homebrew.
+if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) )); then
+  printf '❌ this needs bash 4.4 or newer, not %s: on macOS, brew install bash\n' "$BASH_VERSION" >&2
+  exit 1
+fi
+
+# A UTF-8 locale, so ${#…} counts characters, not bytes, and the box and the
+# lists measure emoji right. C.UTF-8 where the locale has none.
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+  *UTF-8* | *utf8* | *UTF8* | *utf-8*) ;;
+  *) export LC_ALL=C.UTF-8 ;;
+esac
+
 # ── settings (each script sets these below the marker) ────────────────────
-NAME="${NAME:-WALKTHROUGH}"  # the box's title, in capitals: CLAUDE-RC INSTALLER
-EMOJI="${EMOJI:-🧭}"          # before the title, and in --help
+# Plain defaults, never read from the environment: an exported YES or
+# ENV_FILE must not answer questions or pick the file values go to.
+NAME="WALKTHROUGH"           # the box's title, in capitals: CLAUDE-RC INSTALLER
+EMOJI="🧭"                    # before the title, and in --help
 STAGES=()                     # "emoji|Title" for each stage this run shows
-SCRIPT="${SCRIPT:-install.sh}" # its file name, for --help
+SCRIPT="install.sh"            # its file name, for --help
 USAGE_ARGS=""                 # its arguments, for --help's first line: d|s|p
 USAGE=""                      # what --help prints after the common flags
-ENV_FILE="${ENV_FILE:-/dev/null}" # where ask and write_env keep values
+ENV_FILE="/dev/null"              # where ask and write_env keep values
 
 # ── colours and messages ──────────────────────────────────────────────────
 # Empty when the output is not a terminal, so logs stay plain.
@@ -27,7 +45,7 @@ if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null
   BLUE=$(tput setaf 4) GREEN=$(tput setaf 2)
   # A warning in bold amber (bold yellow without 256 colours), an error in
   # bold red.
-  if (( $(tput colors) >= 256 )); then AMBER=$BOLD$(tput setaf 214); else AMBER=$BOLD$(tput setaf 3); fi
+  if (( "$(tput colors)" >= 256 )); then AMBER="$BOLD$(tput setaf 214)"; else AMBER="$BOLD$(tput setaf 3)"; fi
   ERROR=$BOLD$(tput setaf 1)
 else
   BOLD="" DIM="" RESET="" BLUE="" GREEN="" AMBER="" ERROR=""
@@ -37,7 +55,8 @@ step()  { printf '  %s•%s %s\n' "$BLUE" "$RESET" "$1"; }
 note()  { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 done_() { printf '  %s✓ %s%s %s\n' "$GREEN" "$1" "$RESET" "${2:-}"; }
 warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
-error() { printf '  %s❌ %s%s\n' "$ERROR" "$1" "$RESET" >&2; }
+# error goes to stderr, so it is in colour only when stderr is a terminal too.
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 tilde() { printf '%s' "${1/#$HOME/\~}"; }
 
 # heading TEXT: a section of a screen, such as 🧭 Contents, in bold.
@@ -84,11 +103,15 @@ box() {
     line="${*:i+1:1}"
     len=$(width_of "$line")
     pad=$((width - len))
-    if [ -t 1 ]; then
+    # The cursor move only where the terminal reads escape codes (not
+    # TERM=dumb), and the box fits it: on a narrower one its lines wrap, and
+    # a border moved to its column would land on the wrapped row.
+    if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && { [ -z "${_box_cols:-}" ] || [ "$((width + 13))" -le "$_box_cols" ]; }; then
       # On a terminal the right border goes to its column by a cursor move
       # (CSI G), so it stays straight where the terminal draws an emoji
-      # narrower or wider than width_of counts it.
-      printf '│  %s  %s%*s  \e[%dG│\n' "$mark" "$line" "$pad" '' $((width + 13))
+      # narrower or wider than width_of counts it. CSI K then clears the
+      # rest of the row, so nothing left on the screen shows beside it.
+      printf '│  %s  %s%*s  \e[%dG│\e[K\n' "$mark" "$line" "$pad" '' $((width + 13))
     else
       printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
     fi
@@ -125,20 +148,30 @@ width_of() {
 
 # tool_start <tool>: a line opening the tool's own output, after a blank
 # line, as `── <tool> ───…`; tool_end: the line closing it. Both are as wide
-# as rule_width, so the two frame what the tool printed. On a terminal
-# narrower than that, they fit it, so they don't wrap.
+# as rule_width, so the two frame what the tool printed. They fit a narrower
+# terminal, so they don't wrap: its width from BOX_COLS (run-action.sh sets
+# it, as a step's output is piped), else from tput when the output is the
+# terminal. Never from /dev/tty: a background process that touches the
+# terminal is stopped. In CI they stay 72.
 rule_width=72
-if [ -t 1 ]; then
-  # The terminal's own width, from stty, which needs no TERM; tput as a
-  # fallback, then 80.
-  _box_cols=$(stty size 2>/dev/null < /dev/tty | cut -d' ' -f2)
-  [ -n "$_box_cols" ] || _box_cols=$(tput cols 2>/dev/null || echo 80)
-  if [ "$((_box_cols - 2))" -lt "$rule_width" ]; then rule_width=$((_box_cols - 2)); fi
-fi
+_box_cols=${BOX_COLS:-}
+if [ -z "$_box_cols" ] && [ -t 1 ]; then _box_cols=$(tput cols 2>/dev/null || true); fi
+# A whole number of up to four digits, read in base 10 (08 is no octal).
+case "$_box_cols" in
+  '' | *[!0-9]* | ?????*) _box_cols="" ;;
+  *)
+    _box_cols=$((10#$_box_cols))
+    if [ "$((_box_cols - 2))" -lt "$rule_width" ]; then rule_width=$((_box_cols - 2)); fi
+    if [ "$rule_width" -lt 20 ]; then rule_width=20; fi
+    ;;
+esac
 tool_start() {
-  local text="── $1 " rule width
+  local text="── $1 " rule width pad
   width=$(width_of "$text")
-  printf -v rule '%*s' $((rule_width - width)) ''
+  # A title wider than the line gets no rule after it, rather than a wider one.
+  pad=$((rule_width - width))
+  if [ "$pad" -lt 0 ]; then pad=0; fi
+  printf -v rule '%*s' "$pad" ''
   printf '\n%s%s\n' "$text" "${rule// /─}"
 }
 tool_end() {
@@ -150,13 +183,13 @@ tool_end() {
 # ── questions ─────────────────────────────────────────────────────────────
 # Every question a walkthrough asks, in one look: a blue ❔. A script that is
 # not a walkthrough may copy this section alone, from here to the end
-# marker; it needs DIM, RESET, BLUE, GREEN, note and error.
+# marker; it needs DIM, RESET, BLUE, GREEN, note, error and width_of.
 #
 # With --yes (YES=1) nothing waits: each question shows what it took.
 #   confirm  no          want         yes
 #   ask      the current value, or fails without one
 #   choose_one  the first item       choose_many  the items ticked at start
-YES="${YES:-0}"
+YES=0 # set by --yes only, never from the environment
 
 # _existing KEY: KEY's value in ENV_FILE, if any, with write_env's single
 # quotes or a plain dotenv double-quoted value undone.
@@ -236,7 +269,9 @@ PICKED_ONE="" # choose_one: the label picked
 
 # A list hides the cursor and turns off line wrap: both come back however
 # the script ends.
-trap '[[ -t 1 ]] && printf "\e[?25h\e[?7h"' EXIT
+# A script that sets an EXIT trap of its own calls _restore from it.
+_restore() { if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'; fi; }
+trap _restore EXIT
 trap 'exit 130' INT
 
 # _list many|one "question" "label|description[|off]" ...: draws the list and
@@ -253,6 +288,7 @@ _list() {
     if (( ${#labels[-1]} > width )); then width=${#labels[-1]}; fi
   done
   n=${#labels[@]}
+  if (( n == 0 )); then note "nothing to pick from"; return 1; fi
   hint="↑↓ move · enter pick · q cancel"
   [[ $mode == many ]] && hint="↑↓ move · space tick · a all · enter ok · q cancel"
   printf '  %s❔ %s%s   %s%s%s\n\n' "$BLUE" "$question" "$RESET" "$DIM" "$hint" "$RESET"
@@ -264,19 +300,28 @@ _list() {
   [[ -t 1 ]] && printf '\e[?25l\e[?7l'
   # --yes draws the list once, as it starts, and takes it: Enter.
   if (( YES )); then key=""; else key=x; fi
+  local drawn=0
   while :; do
+    # Off a terminal the list is drawn once, and the pick shown at the end:
+    # a redraw moves the cursor up, which a log can't.
+    if (( drawn )) && [[ ! -t 1 ]]; then :; else
     for ((i = 0; i < n; i++)); do
       desc=${descs[i]}
-      if (( ${#desc} > room )); then
-        if (( room > 1 )); then desc="${desc:0:room-1}…"; else desc=""; fi
+      # Cut by the columns it takes, not its characters: an emoji is two.
+      if (( $(width_of "$desc") > room )); then
+        while [[ -n "$desc" ]] && (( $(width_of "$desc") > room - 1 )); do desc=${desc%?}; done
+        if (( room > 1 )); then desc="$desc…"; else desc=""; fi
       fi
       mark="  " tick=""
       if (( i == cur )); then mark="$BLUE❯$RESET "; fi
       if [[ $mode == many ]]; then
         if (( ticks[i] )); then tick="${GREEN}[x]${RESET} "; else tick="[ ] "; fi
       fi
-      printf '\e[2K  %s%s%-*s  %s%s%s\n' "$mark" "$tick" "$width" "${labels[i]}" "$DIM" "$desc" "$RESET"
+      [[ -t 1 ]] && printf '\e[2K'
+      printf '  %s%s%-*s  %s%s%s\n' "$mark" "$tick" "$width" "${labels[i]}" "$DIM" "$desc" "$RESET"
     done
+    fi
+    drawn=1
     if [[ -z "$key" ]]; then break; fi
     IFS= read -rsn1 key || key=""
     if [[ $key == $'\e' ]]; then
@@ -301,9 +346,10 @@ _list() {
         ;;
       '') break ;;
     esac
-    printf '\e[%dA' "$n"
+    if [[ -t 1 ]]; then printf '\e[%dA' "$n"; fi
   done
-  [[ -t 1 ]] && printf '\e[?25h\e[?7h'
+  if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'
+  elif (( ! YES )); then printf '  %s❯%s %s\n' "$BLUE" "$RESET" "${labels[cur]}"; fi
   # shellcheck disable=SC2034  # read by the script, below the marker
   PICKED=() LEFT_OUT=() PICKED_ONE="${labels[cur]}"
   for ((i = 0; i < n; i++)); do
@@ -344,6 +390,8 @@ write_env() {
   printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"
+  # 0600 also for a file that was there already, as copied from an example.
+  if [[ -f "$ENV_FILE" ]]; then chmod 600 "$ENV_FILE"; fi
   printf -v "$key" '%s' "$value"
   WRITTEN_ENV+=("$key")
   done_ "wrote" "$key → $(tilde "$ENV_FILE")"
@@ -381,12 +429,13 @@ set_var() {
 open_url() {
   local url="$1"
   done_ "opening" "$url"
-  { if   command -v wslview      >/dev/null 2>&1; then wslview "$url"
-    elif command -v explorer.exe >/dev/null 2>&1; then explorer.exe "$url"
-    elif command -v xdg-open     >/dev/null 2>&1; then xdg-open "$url"
-    elif command -v open         >/dev/null 2>&1; then open "$url"
-    else false; fi
-  } >/dev/null 2>&1 || warn "no browser: open $url yourself"
+  # In the background: some openers wait for the browser to close.
+  # explorer.exe exits 1 even when it opened the page.
+  if   command -v wslview      >/dev/null 2>&1; then (wslview "$url" >/dev/null 2>&1 &)
+  elif command -v explorer.exe >/dev/null 2>&1; then (explorer.exe "$url" >/dev/null 2>&1 &)
+  elif command -v xdg-open     >/dev/null 2>&1; then (xdg-open "$url" >/dev/null 2>&1 &)
+  elif command -v open         >/dev/null 2>&1; then (open "$url" >/dev/null 2>&1 &)
+  else warn "no browser: open $url yourself"; fi
 }
 
 # ── flow ──────────────────────────────────────────────────────────────────
@@ -432,10 +481,11 @@ start() {
 }
 
 # _clear: a fresh screen for each stage, so only it shows. Nothing in a log.
+# With --yes nothing waits between screens, so none is cleared: what each
+# stage printed, its warnings and errors, stays to read. Scrollback stays too.
 _clear() {
-  [[ -t 1 ]] || return 0
-  if command -v tput >/dev/null 2>&1 && tput clear 2>/dev/null; then return 0; fi
-  printf '\033[2J\033[3J\033[H'
+  [[ -t 1 ]] && (( ! YES )) || return 0
+  printf '\033[2J\033[H'
 }
 
 # pause "message": waits for Enter. --yes goes straight on.

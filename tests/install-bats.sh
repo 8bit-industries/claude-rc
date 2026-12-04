@@ -21,7 +21,27 @@ bats_version=${BATS_VERSION-}  # pinned bats-core release; read from test-shell 
 bats_commit=${BATS_COMMIT-}    # the commit of that release; read from test-shell when unset
 github_path=${GITHUB_PATH-}    # file whose lines later steps get on their PATH; unset on a machine
 
-die() { printf '%s\n' "$1" >&2; exit 1; }
+# shellcheck disable=SC2034  # the colours are copied whole, used or not
+# Copied verbatim from 8bit-industries/skills, docs/agents/walkthrough/base.sh,
+# down to error(): its colours and the helpers used here. Copy again, never edit.
+# ── colours and messages ──────────────────────────────────────────────────
+# Empty when the output is not a terminal, so logs stay plain.
+if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
+  BOLD=$(tput bold) DIM=$(tput dim) RESET=$(tput sgr0)
+  BLUE=$(tput setaf 4) GREEN=$(tput setaf 2)
+  # A warning in bold amber (bold yellow without 256 colours), an error in
+  # bold red.
+  if (( "$(tput colors)" >= 256 )); then AMBER="$BOLD$(tput setaf 214)"; else AMBER="$BOLD$(tput setaf 3)"; fi
+  ERROR=$BOLD$(tput setaf 1)
+else
+  BOLD="" DIM="" RESET="" BLUE="" GREEN="" AMBER="" ERROR=""
+fi
+
+warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
+# error goes to stderr, so it is in colour only when stderr is a terminal too.
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+
+die() { error "$1"; exit 1; }
 
 # ── pin ─────────────────────────────────────────────────────────────────────
 # From the environment, otherwise the first `NAME: value` line of that name
@@ -75,7 +95,7 @@ case ":${PATH}:" in
     if [ -n "$github_path" ]; then
       echo "${destination}/bin" >> "$github_path"
     else
-      echo "${destination}/bin is not on your PATH: add it, then run tests/run.sh"
+      warn "${destination}/bin not on your PATH: add it, then run tests/run.sh"
     fi
     ;;
 esac
