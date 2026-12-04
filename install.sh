@@ -266,6 +266,7 @@ ask_secret() {
 PICKED=()     # choose_many: the ticked labels, in list order
 LEFT_OUT=()   # choose_many: the others
 PICKED_ONE="" # choose_one: the label picked
+_LIST_ENDED=0 # a list just ended, with its blank line: done_stage adds none
 
 # A list hides the cursor and turns off line wrap: both come back however
 # the script ends.
@@ -341,6 +342,7 @@ _list() {
         ;;
       q | Q)
         [[ -t 1 ]] && printf '\e[?25h\e[?7h'
+        printf '\n'
         note "cancelled"
         return 1
         ;;
@@ -350,6 +352,10 @@ _list() {
   done
   if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'
   elif (( ! YES )); then printf '  %s❯%s %s\n' "$BLUE" "$RESET" "${labels[cur]}"; fi
+  # A blank line ends the list, as one follows its question.
+  printf '\n'
+  # shellcheck disable=SC2034  # read by done_stage, in the flow section
+  _LIST_ENDED=1
   # shellcheck disable=SC2034  # read by the script, below the marker
   PICKED=() LEFT_OUT=() PICKED_ONE="${labels[cur]}"
   for ((i = 0; i < n; i++)); do
@@ -532,15 +538,18 @@ intro() {
 SECTION=""       # the stage now running: record files under it
 stage() {
   _clear
+  _LIST_ENDED=0
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
   SECTION="$1"
   box "8bit industries" "$EMOJI  $NAME · stage $_STAGE_INDEX/${#STAGES[@]}" "$(emoji_of "$1") $1"
   printf '\n'
 }
 
-# done_stage: the end of a screen; waits for Enter.
+# done_stage: the end of a screen; waits for Enter. A blank line before the
+# prompt, unless the screen ended with a list, which printed one.
 done_stage() {
-  printf '\n'
+  if (( ! _LIST_ENDED )); then printf '\n'; fi
+  _LIST_ENDED=0
   pause "Press Enter for the next stage"
 }
 
