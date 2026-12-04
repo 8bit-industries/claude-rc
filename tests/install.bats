@@ -20,8 +20,8 @@ upstream() {
   [[ "$(readlink "$HOME/.config/systemd/user/claude-rc@.service")" == "$REPO_ROOT/src/claude-rc@.service" ]] || fail "unit not linked"
   [[ ! -e "$HOME/.config/claude-rc" ]] || fail "a config was created"
   # Every screen, with what --yes took, and no question waiting.
-  has "CLAUDE-RC INSTALLER · stage 2/2"
-  has "✔ done · 2 stages"
+  has "👾 8bit industries · stage 2/2"
+  has "✓  done · 2 stages"
   grep -qE "^  claude-rc +→ ~/.local/bin/claude-rc$" <<< "$output" || fail "no summary line for claude-rc"
   run "$REPO_ROOT/install.sh" -y < /dev/null
   status_is 0
@@ -42,7 +42,7 @@ upstream() {
   has "Usage: install.sh [-y | --yes] [-h | --help]"
   run "$REPO_ROOT/install.sh" --frobnicate < /dev/null
   status_is 2
-  has "❌ unknown flag --frobnicate"
+  has "✗ unknown flag --frobnicate"
 }
 
 @test "installer piped from curl asks where and installs" {
@@ -50,9 +50,9 @@ upstream() {
   # Contents, prerequisites, location: the second item (~/.local/share/claude-rc), download, link.
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
   has "CLAUDE-RC INSTALLER"
-  has "CLAUDE-RC INSTALLER · stage 2/4"
+  has "👾 8bit industries · stage 2/4"
   has "cloned claude-rc → ~/.local/share/claude-rc"
-  has "✔ done · 4 stages"
+  has "✓  done · 4 stages"
   [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
   has "claude-rc install"
@@ -82,7 +82,7 @@ upstream() {
 @test "installer from a checkout skips location and download" {
   local cmd; printf -v cmd 'bash %q' "$REPO_ROOT/install.sh"
   tty_run '\r\r\r' "$cmd"
-  has "CLAUDE-RC INSTALLER · stage 2/2"
+  has "👾 8bit industries · stage 2/2"
   has "Links"
   lacks "Location"
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$REPO_ROOT/src/claude-rc" ]] || fail "not linked from this checkout"

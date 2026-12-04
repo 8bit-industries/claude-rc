@@ -40,47 +40,68 @@ esac
 
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
-# Colours, empty when the output is not a terminal: a warning in bold amber
-# (bold yellow without 256 colours), an error in bold red, as the
-# walkthroughs show them. Set as base.sh sets them: only on a terminal.
-if [[ -t 1 ]]; then
-  GREEN=$'\e[32m' RED=$'\e[31m' BLUE=$'\e[34m' DIM=$'\e[2m' RESET=$'\e[0m'
-  if (( "$(tput colors 2>/dev/null || echo 0)" >= 256 )); then AMBER=$'\e[1;38;5;214m'; else AMBER=$'\e[1;33m'; fi
-  ERROR=$'\e[1;31m'
+# Colours: copied verbatim from the walkthrough library, base.sh.
+# Empty when the output is not a terminal, so logs stay plain.
+if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
+  BOLD=$(tput bold) DIM=$(tput dim) RESET=$(tput sgr0)
+  GREEN=$(tput setaf 2)
+  # A warning in bold amber (bold yellow without 256 colours), an error in
+  # bold red.
+  if (( "$(tput colors)" >= 256 )); then
+    AMBER="$BOLD$(tput setaf 214)"
+  else
+    AMBER="$BOLD$(tput setaf 3)"
+  fi
+  ERROR=$BOLD$(tput setaf 1)
 else
-  GREEN="" RED="" BLUE="" DIM="" RESET="" AMBER="" ERROR=""
+  BOLD="" DIM="" RESET="" GREEN="" AMBER="" ERROR=""
 fi
+# RED: claude-rc's own, for a ✗ in status.
+RED=""
+if [[ -n $RESET ]]; then RED=$(tput setaf 1); fi
 ok()    { printf '  %s✓ %s%s %s\n' "$GREEN" "$1" "$RESET" "$2"; }
 note()  { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 # warn and error: copied verbatim from the walkthrough library, base.sh.
-warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
+warn()  { printf '  %s! %s%s\n' "$AMBER" "$1" "$RESET"; }
 # error goes to stderr, so it is in colour only when stderr is a terminal too.
-error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s✗ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 die()   { error "claude-rc: $1"; exit 1; }
 tilde() { printf '%s' "${1/#$HOME/\~}"; }
 nothing() { printf '  %snothing to do%s\n' "$DIM" "$RESET"; }
 
-# width_of: copied verbatim from the walkthrough library, base.sh.
+# _WIDE, _TEXT and width_of: copied verbatim from the walkthrough library,
+# base.sh.
+# _WIDE: the characters below U+1F000 a terminal always draws as an emoji,
+# two columns wide (Unicode's Emoji_Presentation), such as ✅ ❌ ⭐ ⌛.
+_WIDE="⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕"
+# _TEXT: the characters from U+1F000 a terminal draws as text unless a
+# variation selector follows (🕹️ 🛡️ 🗂️); any other from there is always an emoji.
+_TEXT="🅰🅱🅾🅿🈂🈷🌡🌤🌥🌦🌧🌨🌩🌪🌫🌬🌶🍽🎖🎗🎙🎚🎛🎞🎟🏋🏌🏍🏎🏔🏕🏖🏗🏘🏙🏚🏛🏜🏝🏞🏟🏳🏵🏷🐿👁📽🕉🕊🕯🕰🕳🕴🕵🕶🕷🕸🕹🖇🖊🖋🖌🖍🖐🖥🖨🖱🖲🖼🗂🗃🗄🗑🗒🗓🗜🗝🗞🗡🗣🗨🗯🗳🗺🛋🛍🛎🛏🛠🛡🛢🛣🛤🛥🛩🛰🛳"
+
 # width_of <text>: how many columns the text takes in a terminal. An emoji
-# (U+1F000 and up, such as the one before each title) takes two, as does a
-# character a variation selector turns into one (⚙️); a zero-width joiner
-# takes none, anything else one. An emoji drawn with a variation selector
-# (🕵️ 🕸️ 🕹️ ⚙️) is two columns in most terminals but one in some: on a
-# terminal box places its right border by column, so that one stays
-# straight; in a log the line is a column short there.
+# (U+1F000 and up, or one of _WIDE) takes two; a character a variation
+# selector draws as an emoji (⏲️ ⚙️ 🕹️) takes one, as some terminals draw it
+# one column wide and others two: emoji pads it to two either way. A
+# zero-width joiner takes none, anything else one.
 width_of() {
-  local text=$1 i code n=0 last=0
+  local text=$1 i c code n=0 last=0
   for ((i = 0; i < ${#text}; i++)); do
-    printf -v code '%d' "'${text:i:1}"
-    if [ "$code" -ge 126976 ]; then
-      n=$((n + 2)) last=2
-    elif [ "$code" -eq 65039 ]; then
-      # A variation selector draws the character before it as an emoji, two
-      # columns wide (⚙️ is ⚙ with one).
-      if [ "$last" -eq 1 ]; then n=$((n + 1)); fi
+    c=${text:i:1}
+    printf -v code '%d' "'$c"
+    if [ "$code" -eq 65039 ]; then
+      # After one of _TEXT, the selector marks a text character: one
+      # column, like the others.
+      if [ "$last" -eq 2 ]; then n=$((n - 1)); fi
       last=0
     elif [ "$code" -eq 8205 ]; then
       last=0
+    elif [ "$code" -ge 126976 ]; then
+      n=$((n + 2)) last=3
+      if [[ $_TEXT == *"$c"* ]]; then last=2; fi
+    elif [ "$code" -ge 8986 ] && [[ $_WIDE == *"$c"* ]]; then
+      # From U+231A (⌚) only: below it, and in a C locale where c is one
+      # byte, nothing is one of _WIDE.
+      n=$((n + 2)) last=3
     else
       n=$((n + 1)) last=1
     fi
@@ -104,15 +125,25 @@ interactive() { [[ -t 0 && -t 2 ]]; }
 # then copy it again. --all and update --yes set YES.
 
 # ── questions ─────────────────────────────────────────────────────────────
-# Every question a walkthrough asks, in one look: a blue ❔. A script that is
-# not a walkthrough may copy this section alone, from here to the end
-# marker; it needs DIM, RESET, BLUE, GREEN, note, error and width_of.
+# Every question a walkthrough asks, in one look: a ? in bold 8bit purple. A
+# script that is not a walkthrough may copy this section alone, from here to
+# the end marker; it needs BOLD, DIM, RESET, GREEN, note, error and
+# width_of.
 #
 # With --yes (YES=1) nothing waits: each question shows what it took.
 #   confirm  no          want         yes
 #   ask      the current value, or fails without one
 #   choose_one  the first item       choose_many  the items ticked at start
 YES=0 # set by --yes only, never from the environment
+# A question in bold 8bit purple: the brand's Primary #AE97F7 where the
+# terminal shows true colour, else the nearest of 256 (141), else magenta.
+QUESTION=""
+if [[ -n $RESET ]]; then
+  case "${COLORTERM:-}" in
+    truecolor | 24bit) QUESTION=$BOLD$'\e[38;2;174;151;247m' ;;
+    *) if (( $(tput colors 2>/dev/null || echo 0) >= 256 )); then QUESTION=$BOLD$(tput setaf 141); else QUESTION=$BOLD$(tput setaf 5); fi ;;
+  esac
+fi
 
 # _existing KEY: KEY's value in ENV_FILE, if any, with write_env's single
 # quotes or a plain dotenv double-quoted value undone.
@@ -129,13 +160,13 @@ _existing() {
 }
 
 # _took "question" "answer": a question --yes answered, and how.
-_took() { printf '  %s❔ %s%s %s%s (--yes)%s\n' "$BLUE" "$1" "$RESET" "$DIM" "$2" "$RESET"; }
+_took() { printf '  %s? %s%s %s%s (--yes)%s\n' "$QUESTION" "$1" "$RESET" "$DIM" "$2" "$RESET"; }
 
 # confirm "question": yes or no, Enter means no. Succeeds on yes.
 confirm() {
   local reply=""
   if (( YES )); then _took "$1 [y/N]" no; return 1; fi
-  printf '  %s❔ %s [y/N]%s ' "$BLUE" "$1" "$RESET"
+  printf '  %s? %s [y/N]%s ' "$QUESTION" "$1" "$RESET"
   read -r reply || true
   [[ "$reply" =~ ^[Yy] ]]
 }
@@ -144,7 +175,7 @@ confirm() {
 want() {
   local reply=""
   if (( YES )); then _took "$1 [Y/n]" yes; return 0; fi
-  printf '  %s❔ %s [Y/n]%s ' "$BLUE" "$1" "$RESET"
+  printf '  %s? %s [Y/n]%s ' "$QUESTION" "$1" "$RESET"
   read -r reply || true
   [[ ! "$reply" =~ ^[Nn] ]]
 }
@@ -159,7 +190,7 @@ ask() {
     _took "$prompt" "$current"; printf -v "$key" '%s' "$current"; return 0
   fi
   # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
-  p="  $s$BLUE$e❔ $prompt$s$RESET$e "
+  p="  $s$QUESTION$e? $prompt$s$RESET$e "
   [[ -n "$current" ]] && p+="$s$DIM${e}[Enter keeps current]$s$RESET$e "
   read -e -r -p "$p" input || rc=1
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
@@ -175,7 +206,7 @@ ask_secret() {
     if [[ -z "$current" ]]; then error "${prompt%:}: none saved yet; run it without --yes"; return 1; fi
     _took "$prompt" "kept"; printf -v "$key" '%s' "$current"; return 0
   fi
-  printf '  %s❔ %s%s ' "$BLUE" "$prompt" "$RESET"
+  printf '  %s? %s%s ' "$QUESTION" "$prompt" "$RESET"
   [[ -n "$current" ]] && printf '%s[Enter keeps current]%s ' "$DIM" "$RESET"
   read -rs input || rc=1
   printf '\n'
@@ -215,7 +246,7 @@ _list() {
   if (( n == 0 )); then note "nothing to pick from"; return 1; fi
   hint="↑↓ move · enter pick · q cancel"
   [[ $mode == many ]] && hint="↑↓ move · space tick · a all · enter ok · q cancel"
-  printf '  %s❔ %s%s   %s%s%s\n\n' "$BLUE" "$question" "$RESET" "$DIM" "$hint" "$RESET"
+  printf '  %s? %s%s   %s%s%s\n\n' "$QUESTION" "$question" "$RESET" "$DIM" "$hint" "$RESET"
   # A line wider than the terminal would wrap and take two rows, and the
   # redraw, n rows up, would then start too low: cut each description to
   # fit, and turn off wrapping while the list is up.
@@ -237,7 +268,7 @@ _list() {
         if (( room > 1 )); then desc="$desc…"; else desc=""; fi
       fi
       mark="  " tick=""
-      if (( i == cur )); then mark="$BLUE❯$RESET "; fi
+      if (( i == cur )); then mark="$QUESTION❯$RESET "; fi
       if [[ $mode == many ]]; then
         if (( ticks[i] )); then tick="${GREEN}[x]${RESET} "; else tick="[ ] "; fi
       fi
@@ -274,7 +305,7 @@ _list() {
     if [[ -t 1 ]]; then printf '\e[%dA' "$n"; fi
   done
   if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'
-  elif (( ! YES )); then printf '  %s❯%s %s\n' "$BLUE" "$RESET" "${labels[cur]}"; fi
+  elif (( ! YES )); then printf '  %s❯%s %s\n' "$QUESTION" "$RESET" "${labels[cur]}"; fi
   # A blank line ends the list, as one follows its question.
   printf '\n'
   # shellcheck disable=SC2034  # read by done_stage, in the flow section
@@ -634,7 +665,7 @@ cmd_trust() {
   [[ -t 0 ]] || die "trust needs a terminal: you accept Claude's trust prompt yourself"
   while IFS= read -r d; do
     if trusted "$d"; then printf '  %s%s is already trusted%s\n' "$DIM" "$(tilde "$d")" "$RESET"; continue; fi
-    printf '\n  %s%s%s\n' "$BLUE" "$(tilde "$d")" "$RESET"
+    printf '\n  %s%s%s\n' "$BOLD" "$(tilde "$d")" "$RESET"
     if open_trust "$d"; then ok "trusted" "$(tilde "$d")"; n=$((n + 1))
     else warn "$(tilde "$d") is still untrusted"; fi
   done <<< "$dirs"

@@ -22,7 +22,7 @@ setup() { load helper; }
   status_is 0
   rc frobnicate
   status_is 1
-  has "❌ claude-rc: unknown command frobnicate"
+  has "✗ claude-rc: unknown command frobnicate"
   has "Usage: claude-rc"
   rc config
   status_is 1
@@ -77,7 +77,7 @@ setup() { load helper; }
 @test "install skips an untrusted folder without a terminal" {
   folder "$HOME/app"
   rc install "$HOME/app"
-  has "⚠️  Claude hasn't trusted"
+  has "! Claude hasn't trusted"
   has "skipped"
   installed_lacks "$HOME/app"
 }
@@ -241,7 +241,7 @@ setup() { load helper; }
   has "isn't installed"
   rc start nope
   status_is 1
-  has "❌ claude-rc: no installed folder named nope"
+  has "✗ claude-rc: no installed folder named nope"
 }
 
 @test "a shared name needs a path" {
@@ -361,7 +361,7 @@ gitc() { git -c user.name=test -c user.email=test@example.com -c core.hooksPath=
   has "claude-rc restart --all"
   lacks "restarted app"
   rc update --yes
-  has "❔ Restart the 1 running servers now? [Y/n] yes (--yes)"
+  has "? Restart the 1 running servers now? [Y/n] yes (--yes)"
   has "restarted app"
   grep -qxF "restart $(unit "$HOME/app")" "$STUB_STATE/log" || fail "not restarted"
 }
