@@ -3,7 +3,7 @@
 # runs it before every commit.
 repos:
   - repo: https://github.com/8bit-industries/actions
-    rev: 349abcf3e927ccf62ed59895721d2932d9274ba2
+    rev: ea1d8291da6f263cb082828bed08b76d71e9199e
     hooks:
       - id: scan-workflows
       - id: scan-dependencies
