@@ -3,7 +3,7 @@
 # runs it before every commit.
 repos:
   - repo: https://github.com/8bit-industries/actions
-    rev: ea1d8291da6f263cb082828bed08b76d71e9199e
+    rev: f2c8669aefe9d4e3ad29a58f1504f85f4a1068c5
     hooks:
       - id: scan-workflows
       - id: scan-dependencies
@@ -11,4 +11,5 @@ repos:
       - id: lint-workflows
       - id: lint-shell
       - id: lint-markdown
+      - id: lint-agents
       - id: test-shell
