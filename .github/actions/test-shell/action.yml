@@ -16,6 +16,12 @@ inputs:
       every test under it. Defaults to the whole checkout.
     required: false
     default: .
+  timeout:
+    description: >-
+      Seconds one test may take: a test that runs longer fails, named, instead
+      of holding the run. 0 for no limit.
+    required: false
+    default: "300"
 
 runs:
   using: composite
@@ -35,6 +41,7 @@ runs:
         # Through the environment rather than interpolated into the script,
         # so the input cannot inject shell.
         PATHS: ${{ inputs.paths }}
+        TIMEOUT: ${{ inputs.timeout }}
       run: '"$GITHUB_ACTION_PATH/prepare.sh"'
 
     - name: Install bats and parallel
@@ -52,6 +59,7 @@ runs:
       shell: bash
       env:
         TOOL: ${{ steps.prepare.outputs.tool }}
+        TIMEOUT: ${{ steps.prepare.outputs.timeout }}
       run: '"$GITHUB_ACTION_PATH/test.sh"'
 
     # Annotations, the result box with a link to the job summary, the log

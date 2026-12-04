@@ -18,6 +18,7 @@
 .github/copilot-instructions.md
 .claude/**
 docs/agents/**
+.github/configs/agent-linter*.md
 
 # Decision records keep the form they were written in.
 docs/adr/**

@@ -34,6 +34,11 @@ test:
         # Optional. Directories or files whose tests to run, one per line: a
         # test, a script, or a directory. Default: the whole repository.
         paths: .
+        # Optional. Seconds one test may take; a test that runs longer
+        # fails. 0 for no limit. Default: 300. A repository that needs
+        # longer sets BATS_TEST_TIMEOUT in its helper instead, which the
+        # pre-commit hook reads too.
+        timeout: 300
 ```
 
 ## ⚙️ Configuring the tests
@@ -48,17 +53,24 @@ tests themselves.
   `.bats` file beside it.
 - **Shared setup**
   goes in a helper of the repository's own, such as `tests/helper.bash`,
-  that every test file loads. Variables Bats reads go there too, such as
-  `BATS_TEST_TIMEOUT`, which fails a test that runs too long.
+  that every test file loads. Variables Bats reads go there too.
+- **A test that hangs**
+  fails after 300 seconds and names the test. The limit covers a test with
+  its `setup` and `teardown`, not `setup_file`. A repository that needs
+  longer sets `BATS_TEST_TIMEOUT` at the top of its helper: it wins over the
+  `timeout` input, and the pre-commit hook, which takes no input, reads it
+  too. Ending a test needs `ps` or `pkill`; without both, the tests run
+  with no limit and a warning says so.
+- **No terminal**
+  where `setsid` exists (Linux): a test that reaches for one fails at once,
+  as on a runner, instead of being stopped by it. macOS has no `setsid`,
+  so there a test that reads the terminal still waits.
 - **A file's own setup**
   goes in `setup_file`, run once before its first test, and in `setup`, run
   before each test.
 - **Tests of the repository as a whole**
   go in a `.bats` file with no script of the same name beside it, such as
   `tests/conventions.bats`. It runs whenever any test runs.
-
-> ⚠️ Bats reads `BATS_TEST_TIMEOUT` before `setup` runs. Load the helper at
-> the top of the test file, not inside `setup`, or the timeout is ignored.
 
 > ⚠️ A `.bats` file named after a script beside it is that script's test,
 > not the repository's: next to a `tests/conventions.sh`,
@@ -72,15 +84,18 @@ tests themselves.
 # tests/helper.bash: loaded at the top of every test file.
 bats_require_minimum_version 1.5.0
 
-# Fails a test that runs longer than a minute.
-BATS_TEST_TIMEOUT=60
+# Only when a test needs longer than the default 300 seconds.
+BATS_TEST_TIMEOUT=900
 ```
+
+> ⚠️ Bats reads `BATS_TEST_TIMEOUT` before `setup` runs. Load the helper at
+> the top of the test file, not inside `setup`, or the timeout is ignored.
 
 ```bash
 #!/usr/bin/env bats
 # scripts/deploy.bats: the tests of scripts/deploy.sh beside it.
 
-# At the top of the file, so the timeout is set before each test starts.
+# At the top of the file, so the helper is loaded before each test starts.
 load ../tests/helper
 
 setup_file() {

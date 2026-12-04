@@ -13,6 +13,7 @@ action_path=${GITHUB_ACTION_PATH:?}    # this action's directory
 runner_temp=${RUNNER_TEMP:?}           # the runner's scratch directory
 github_output=${GITHUB_OUTPUT:?}       # file the step's outputs are appended to
 input_paths=${PATHS?}                  # input `paths`: one per line, empty means the checkout
+input_timeout=${TIMEOUT-}              # input `timeout`: seconds per test, 0 for none, empty means 300
 bats_version=${BATS_VERSION:?}         # pinned bats-core release
 bats_commit=${BATS_COMMIT:?}           # the commit of that release's tag
 parallel_version=${PARALLEL_VERSION:?} # pinned GNU parallel release
@@ -25,6 +26,7 @@ empty_ok=${EMPTY_OK:-false}
 # What an empty input means: the same as its `default:` in action.yml, which
 # prepare.bats holds it to. A value equal to it is marked in the heading.
 default_paths=.
+default_timeout=300
 
 # ── helpers ─────────────────────────────────────────────────────────────────
 # box and inputs, which draw the heading.
@@ -81,10 +83,21 @@ if [ "${#tests[@]}" -gt 0 ]; then printf '%s\0' "${tests[@]}" > "$list"; fi
 count=${#tests[@]}
 if [ "$count" -eq 1 ]; then testing="${testing} · 1 test file"; else testing="${testing} · ${count} test files"; fi
 
+# ── timeout ─────────────────────────────────────────────────────────────────
+# Input `timeout`, the default when none is given: whole seconds only, at
+# most six digits, read in base 10 (bash would read 090 as octal) and handed
+# on without leading zeros.
+timeout=${input_timeout:-$default_timeout}
+case "$timeout" in
+  '' | *[!0-9]* | ???????*) echo "::error::timeout must be a whole number of seconds, up to 999999, not '${timeout}'"; exit 2 ;;
+esac
+timeout=$((10#$timeout))
+
 # ── heading ─────────────────────────────────────────────────────────────────
 # The 8bit industries box, the inputs under it, and a blank line.
 box "8bit industries" "🐚 SHELL TESTER" "bats ${bats_version} · ${testing}"
-inputs paths "$(mark_default "$(printf '%s\n' "${paths[@]}")" "$default_paths")"
+inputs paths "$(mark_default "$(printf '%s\n' "${paths[@]}")" "$default_paths")" \
+  timeout "$(mark_default "$timeout" "$default_timeout")"
 echo # a blank line closes the heading
 
 # ── outputs ─────────────────────────────────────────────────────────────────
@@ -97,6 +110,7 @@ echo # a blank line closes the heading
   echo "parallel-sha256=${parallel_sha256}"
   echo "files=${count}"
   echo "tool=bats ${bats_version}"
+  echo "timeout=${timeout}"
   echo "started-at=$(date +%s)"
 } >> "$github_output"
 

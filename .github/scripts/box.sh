@@ -41,7 +41,18 @@ box() {
     line="${*:i+1:1}"
     len=$(width_of "$line")
     pad=$((width - len))
-    printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
+    # The cursor move only where the terminal reads escape codes (not
+    # TERM=dumb), and the box fits it: on a narrower one its lines wrap, and
+    # a border moved to its column would land on the wrapped row.
+    if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && { [ -z "${_box_cols:-}" ] || [ "$((width + 13))" -le "$_box_cols" ]; }; then
+      # On a terminal the right border goes to its column by a cursor move
+      # (CSI G), so it stays straight where the terminal draws an emoji
+      # narrower or wider than width_of counts it. CSI K then clears the
+      # rest of the row, so nothing left on the screen shows beside it.
+      printf '│  %s  %s%*s  \e[%dG│\e[K\n' "$mark" "$line" "$pad" '' $((width + 13))
+    else
+      printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
+    fi
   done
   printf '╰%s╯\n' "${rule// /─}"
 }
@@ -50,8 +61,9 @@ box() {
 # (U+1F000 and up, such as the one before each title) takes two, as does a
 # character a variation selector turns into one (⚙️); a zero-width joiner
 # takes none, anything else one. An emoji drawn with a variation selector
-# (🕵️ 🕸️ 🏗️ ⚙️) is two columns in most terminals but one in some, where its
-# box's border is a column off.
+# (🕵️ 🕸️ 🕹️ ⚙️) is two columns in most terminals but one in some: on a
+# terminal box places its right border by column, so that one stays
+# straight; in a log the line is a column short there.
 width_of() {
   local text=$1 i code n=0 last=0
   for ((i = 0; i < ${#text}; i++)); do
@@ -74,12 +86,30 @@ width_of() {
 
 # tool_start <tool>: a line opening the tool's own output, after a blank
 # line, as `── <tool> ───…`; tool_end: the line closing it. Both are as wide
-# as rule_width, so the two frame what the tool printed.
+# as rule_width, so the two frame what the tool printed. They fit a narrower
+# terminal, so they don't wrap: its width from BOX_COLS (run-action.sh sets
+# it, as a step's output is piped), else from tput when the output is the
+# terminal. Never from /dev/tty: a background process that touches the
+# terminal is stopped. In CI they stay 72.
 rule_width=72
+_box_cols=${BOX_COLS:-}
+if [ -z "$_box_cols" ] && [ -t 1 ]; then _box_cols=$(tput cols 2>/dev/null || true); fi
+# A whole number of up to four digits, read in base 10 (08 is no octal).
+case "$_box_cols" in
+  '' | *[!0-9]* | ?????*) _box_cols="" ;;
+  *)
+    _box_cols=$((10#$_box_cols))
+    if [ "$((_box_cols - 2))" -lt "$rule_width" ]; then rule_width=$((_box_cols - 2)); fi
+    if [ "$rule_width" -lt 20 ]; then rule_width=20; fi
+    ;;
+esac
 tool_start() {
-  local text="── $1 " rule width
+  local text="── $1 " rule width pad
   width=$(width_of "$text")
-  printf -v rule '%*s' $((rule_width - width)) ''
+  # A title wider than the line gets no rule after it, rather than a wider one.
+  pad=$((rule_width - width))
+  if [ "$pad" -lt 0 ]; then pad=0; fi
+  printf -v rule '%*s' "$pad" ''
   printf '\n%s%s\n' "$text" "${rule// /─}"
 }
 tool_end() {

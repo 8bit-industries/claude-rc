@@ -17,6 +17,7 @@ github_output=${GITHUB_OUTPUT:?}     # file the step's outputs are appended to
 # .github/scripts/run-action.sh passes a directory that outlives the run.
 install_dir=${INSTALL_DIR:-$runner_temp/$(basename "$action_path").install}
 tool=${TOOL:-bats}  # tool and version, for the line above its output; its name when unset
+timeout=${TIMEOUT:?}   # seconds a test may take, 0 for no limit: Prepare's output, checked there
 
 # ── helpers ─────────────────────────────────────────────────────────────────
 # tool_start and tool_end, the lines around the tool's own output.
@@ -54,13 +55,48 @@ if [ "$jobs" -lt 2 ]; then jobs=2; fi
 # none sends then fails at once, instead of waiting on a terminal. Without
 # what this step was handed for itself (where bats is, the machine's
 # switches, its own GITHUB_OUTPUT): the scripts under test see none of it,
-# on a runner or on a machine.
-status=0
+# on a runner or on a machine. BATS_TEST_TIMEOUT is the one exception: bats
+# hands it on to every test, as it does any variable it reads.
+#
+# A test that runs past the timeout fails, named, instead of holding the run.
+# 0 clears one this step may have inherited, from a bats it runs under. bats
+# needs ps or pkill to end a test that ran out: without both, no timeout.
+if [ "$timeout" -gt 0 ] && { command -v ps || command -v pkill; } > /dev/null; then
+  export BATS_TEST_TIMEOUT=$timeout
+else
+  if [ "$timeout" -gt 0 ]; then echo "::warning::no ps or pkill on this machine: tests run without a timeout"; fi
+  unset BATS_TEST_TIMEOUT
+fi
+# setsid runs bats in a session with no terminal, as on a runner: a test that
+# reaches for /dev/tty fails at once, where in a terminal's background it
+# would be stopped, the timeout with it. BusyBox's setsid has no -w, which
+# is safe to leave out: bats runs as a child of this script, never a group
+# leader, so setsid starts it in place. macOS has none at all: there bats
+# runs as before.
+session=()
+if setsid -w true 2> /dev/null; then session=(setsid -w)
+elif command -v setsid > /dev/null; then session=(setsid); fi
+# bats runs in the background, so Ctrl-C and a cancelled job, which reach
+# this script but not bats' own session, are handed on to it: the whole
+# session, every test with it.
+fifo="$reports/tests.fifo"
+rm -f "$fifo"
+mkfifo "$fifo"
+tee "$reports/tests.tap" < "$fifo" &
+tee_pid=$!
 tool_start "$tool"
-env -u INSTALL_DIR -u STAGED -u EMPTY_OK -u FIX -u TOOL -u GITHUB_OUTPUT \
-  "$install_dir/bin/bats" --jobs "$jobs" --no-parallelize-within-files \
-  --formatter tap --print-output-on-failure "${tests[@]}" < /dev/null \
-  | tee "$reports/tests.tap" || status=$?
+env -u INSTALL_DIR -u STAGED -u EMPTY_OK -u FIX -u TOOL -u TIMEOUT -u GITHUB_OUTPUT \
+  ${session[@]+"${session[@]}"} "$install_dir/bin/bats" --jobs "$jobs" --no-parallelize-within-files \
+  --formatter tap --print-output-on-failure "${tests[@]}" < /dev/null > "$fifo" &
+bats_pid=$!
+stop() { kill -TERM -- "-$bats_pid" 2> /dev/null || kill -TERM "$bats_pid" 2> /dev/null || true; }
+trap 'stop; wait "$bats_pid" 2> /dev/null; wait "$tee_pid" 2> /dev/null; rm -f "$fifo"; exit 130' INT
+trap 'stop; wait "$bats_pid" 2> /dev/null; wait "$tee_pid" 2> /dev/null; rm -f "$fifo"; exit 143' TERM
+status=0
+wait "$bats_pid" || status=$?
+wait "$tee_pid" || true
+trap - INT TERM
+rm -f "$fifo"
 tool_end
 
 # ── SARIF ───────────────────────────────────────────────────────────────────
