@@ -3,6 +3,16 @@
 
 setup() { load helper; }
 
+# upstream: a clone of this repository on a main branch, for the installer to
+# clone and later pull, as it clones GitHub's. Not $REPO_ROOT itself: a
+# Pipeline checks a pull request out detached, and a clone of that has no
+# branch to pull.
+upstream() {
+  local dir="$BATS_TEST_TMPDIR/upstream"
+  [[ -d "$dir" ]] || { git clone -q "$REPO_ROOT" "$dir" && git -C "$dir" checkout -q -B main; }
+  printf '%s' "$dir"
+}
+
 @test "installer with --yes links and creates no config" {
   run "$REPO_ROOT/install.sh" --yes < /dev/null
   status_is 0
@@ -18,7 +28,7 @@ setup() { load helper; }
 }
 
 @test "installer with --yes from GitHub clones to the default without a terminal" {
-  run bash -c "cat $(printf %q "$REPO_ROOT/install.sh") | CLAUDE_RC_REPO=$(printf %q "$REPO_ROOT") bash -s -- --yes" < /dev/null
+  run bash -c "cat $(printf %q "$REPO_ROOT/install.sh") | CLAUDE_RC_REPO=$(printf %q "$(upstream)") bash -s -- --yes" < /dev/null
   status_is 0
   # shellcheck disable=SC2088  # the literal ~ the installer prints
   has "using ~/.8bit/claude-rc"
@@ -36,7 +46,7 @@ setup() { load helper; }
 }
 
 @test "installer piped from curl asks where and installs" {
-  local cmd; printf -v cmd 'cat %q | CLAUDE_RC_REPO=%q bash' "$REPO_ROOT/install.sh" "$REPO_ROOT"
+  local cmd; printf -v cmd 'cat %q | CLAUDE_RC_REPO=%q bash' "$REPO_ROOT/install.sh" "$(upstream)"
   # Contents, prerequisites, location: the second item (~/.local/share/claude-rc), download, link.
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
   has "CLAUDE-RC INSTALLER"
@@ -58,7 +68,7 @@ setup() { load helper; }
   local hooked="$BATS_TEST_TMPDIR/hooked" cmd
   git init -q "$hooked"
   printf -v cmd 'cat %q | GIT_DIR=%q GIT_INDEX_FILE=%q CLAUDE_RC_REPO=%q bash' \
-    "$REPO_ROOT/install.sh" "$hooked/.git" "$hooked/.git/index" "$REPO_ROOT"
+    "$REPO_ROOT/install.sh" "$hooked/.git" "$hooked/.git/index" "$(upstream)"
   tty_run '\r\r\e[B\r\r\r\r' "$cmd"
   has "cloned claude-rc → ~/.local/share/claude-rc"
   [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
