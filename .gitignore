@@ -1,4 +1,8 @@
-# Linux
+# The base .gitignore of every 8bit industries repository. A repository
+# copies it and adds GitHub's templates of what runs in it, then its own
+# lines, just before the tools block below.
+
+# ── Linux ── https://github.com/github/gitignore/blob/main/Global/Linux.gitignore
 *~
 
 # temporary files which can be created if a process still has a handle open of a deleted file
@@ -16,7 +20,7 @@
 # Log files created by default by the nohup command
 nohup.out
 
-# macOS
+# ── macOS ── https://github.com/github/gitignore/blob/main/Global/macOS.gitignore
 # General
 .DS_Store
 .localized
@@ -75,7 +79,7 @@ Backups.backupdb
 MobileBackups.trash
 tmbootpicker.efi
 
-# Windows
+# ── Windows ── https://github.com/github/gitignore/blob/main/Global/Windows.gitignore
 # Windows thumbnail cache files
 Thumbs.db
 Thumbs.db:encryptable
@@ -101,12 +105,26 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
+# ── Env files ──
+# Never committed: they hold secrets. An example file is committed.
+.env
+*.env
+.env.*
+!.env.example
+!*.env.example
+
+# ── draw.io / diagrams.net ──
+*.drawio.bkp
+*.drawio.dtmp
+.$*.bkp
+.$*.dtmp
+
 # The tools of the scans and lints read their own config files from the
 # checkout when they find one, beside the configuration the actions hand
 # them. A repository's settings are in .github/configs/ only, so none of
 # these is ever committed; .semgrepignore is the code scan's own copy. Every
 # repository ends its .gitignore with this block, to the end of this file:
-# keep it last.
+# keep it last. A repository's language templates go just above it.
 # gitleaks
 .gitleaks.toml
 .gitleaksignore
@@ -146,6 +164,9 @@ shellcheckrc
 # actionlint
 .github/actionlint.yaml
 .github/actionlint.yml
+
+# Python bytecode, written when the tests run
+__pycache__/
 
 # Worktrees, by the git workflow guide
 .worktrees/
