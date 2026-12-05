@@ -72,8 +72,6 @@ heading() { printf '\n  %s%s%s\n' "$BOLD" "$1" "$RESET"; }
 # box, width_of, tool_start and tool_end are copied from 8bit-industries/actions,
 # .github/scripts/box.sh, the box of every 8bit action's log: change them
 # there and copy them again.
-# width_of's emoji rules and emoji are here first: box.sh in actions gets
-# the same change, and this copy then matches it again.
 
 # box <line> <line> <line> [<line> ...]: the box, sized to its longest line,
 # the logo on the left and vertically centred beside the lines, after a
@@ -582,8 +580,8 @@ stage() {
   _LIST_ENDED=0
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
   SECTION="$1"
-  # The count beside the title, so the line with the script's name stays short.
-  box "👾 8bit industries · stage $_STAGE_INDEX/${#STAGES[@]}" "$(emoji "$EMOJI") $NAME" "$(emoji_of "$1") $1"
+  # The count beside the stage's title, where the screen is.
+  box "👾 8bit industries" "$(emoji "$EMOJI") $NAME" "$(emoji_of "$1") $1 · stage $_STAGE_INDEX/${#STAGES[@]}"
   printf '\n'
 }
 
