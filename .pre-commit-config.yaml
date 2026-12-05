@@ -1,6 +1,6 @@
 # The Pipeline's checks, before a commit, from 8bit-industries/actions.
-# scan-secrets is left out: the global git hook in 8bit-industries/dotfiles
-# runs it before every commit.
+# scan-secrets is left out: the global git hook runs it before every
+# commit.
 repos:
   - repo: https://github.com/8bit-industries/actions
     rev: 9562d01f1098be5d86e519ecf6dd657c4e66ffee

@@ -15,8 +15,9 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
 # shellcheck disable=SC2034  # the colours are copied whole, used or not
-# Copied verbatim from 8bit-industries/skills, docs/agents/walkthrough/base.sh,
-# down to error(): its colours and the helpers used here. Copy again, never edit.
+# Copied verbatim from docs/agents/walkthrough/base.sh of the organisation's
+# agent docs, down to error(): its colours and the helpers used here. Copy
+# again, never edit.
 # ── colours and messages ──────────────────────────────────────────────────
 # Empty when the output is not a terminal, so logs stay plain.
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
