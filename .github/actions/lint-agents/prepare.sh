@@ -13,7 +13,6 @@ action_path=${GITHUB_ACTION_PATH:?} # this action's directory
 runner_temp=${RUNNER_TEMP:?}        # the runner's scratch directory
 github_output=${GITHUB_OUTPUT:?}    # file the step's outputs are appended to
 input_paths=${PATHS?}               # input `paths`: one per line, empty means the checkout
-input_visibility=${VISIBILITY-}     # the event's repository visibility; empty off a runner
 
 # ── defaults ────────────────────────────────────────────────────────────────
 # What an empty input means: the same as its `default:` in action.yml, which
@@ -62,25 +61,6 @@ else
   repository=""
 fi
 
-# ── visibility ──────────────────────────────────────────────────────────────
-# public, private or internal, which picks the default template: from the
-# event on a runner, otherwise from `gh` for the repository found above.
-# Empty when neither knows, as on a machine without gh or offline: the lint
-# then reads the private default, which a public repository fails.
-visibility=${input_visibility}
-if [ -z "$visibility" ] && [ -n "$repository" ] && command -v gh > /dev/null 2>&1; then
-  visibility=$(gh repo view "$repository" --json visibility --jq .visibility 2> /dev/null || true)
-fi
-visibility=$(tr '[:upper:]' '[:lower:]' <<< "$visibility")
-
-# The template the lint reads, as lint.sh picks it, for the heading.
-if own_config agent-linter.md; then
-  config_info=$(mark .github/configs/agent-linter.md "(repository's own)")
-elif [ "$visibility" = public ] || [ ! -f "$action_path/../../configs/agent-linter.md" ]; then
-  config_info=$(mark .github/configs/agent-linter.public.md "(org default, public)")
-else
-  config_info=$(mark .github/configs/agent-linter.md "(org default)")
-fi
 
 # ── exclusions ──────────────────────────────────────────────────────────────
 # The tracked files under the paths, less what default.ignore beside this
@@ -96,8 +76,8 @@ exclusions "$action_path/default.ignore" .github/configs/agent-linter.ignore \
 # skipped, and a blank line.
 box "👾 8bit industries" "$(emoji "🤖") AGENT LINTER" "agent-linter · ${linting}"
 inputs paths "$(mark_default "$(tr '\0' '\n' < "$paths")" "$default_paths")"
-info config "$config_info" repository "${repository:-unknown (no origin remote)}" \
-  visibility "${visibility:-unknown}" "${exclusions_info[@]}"
+info config "$(mark_config agent-linter.md)" repository "${repository:-unknown (no origin remote)}" \
+  "${exclusions_info[@]}"
 echo # a blank line closes the heading
 
 # ── outputs ─────────────────────────────────────────────────────────────────
@@ -105,7 +85,6 @@ echo # a blank line closes the heading
 # the lint started.
 {
   echo "repository=${repository}"
-  echo "visibility=${visibility}"
   echo "tool=agent-linter"
   echo "started-at=$(date +%s)"
 } >> "$github_output"

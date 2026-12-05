@@ -24,8 +24,9 @@ read `AGENTS.md`, and one file keeps every agent on the same instructions.
 - **Configuration:**
   `.github/configs/agent-linter.md`
   is the template, written as below. A repository's own file replaces the
-  default. A repository that runs copies of these actions writes its own:
-  the default is not copied, and without one the lint fails.
+  default. The default is the same for a public and a private repository,
+  and names no other repository, so a repository that runs copies of these
+  actions gets it with them.
 - **Exclusions:**
   `.github/configs/agent-linter.ignore`
   holds the paths that are not linted at all, one
@@ -85,36 +86,11 @@ That template takes this `AGENTS.md`, in a repository named `widgets`:
 Branch from `main` and open a pull request for every change.
 ```
 
-The default template is the one of the maintainers' own repositories.
-A public repository without its own reads the public default,
-`agent-linter.public.md`: see below.
-
-## 🌍 A public repository
-
-A front matter at the top of the template, between two `---` lines, with
-`public: true`, also fails the lint on every name of another repository of
-the same owner, `<owner>/<name>`, in the `AGENTS.md`: in a public repository
-it would point readers at repositories they cannot open. The owner comes
-from the `origin` remote; without one the lint fails, as it cannot check.
-Only `<owner>/<name>` counts: a bare name such as `` `infra` `` is not
-caught, so write none.
-
-A public repository without a template of its own reads the public default,
-`.github/configs/agent-linter.public.md`, in place of `agent-linter.md`: it
-has `public: true`, and no References, as those name the org's private
-repositories. A Copy, which has only the public default, reads it too. The
-visibility comes from the event on a runner and from `gh repo view` on a
-machine; when neither knows, the private default is read, and the heading
-says `visibility unknown`.
-
-```markdown
----
-public: true
----
-# Agent instructions
-
-`{{repository}}` {{what it does}}
-```
+The default template is the one of the maintainers' own repositories. It
+names no other repository: a repository's own rules go in `AGENTS.md`, and
+what every repository shares stays out of it. Names of other repositories,
+in this file or any other, are the secret scan's to catch in a public
+repository.
 
 ## 📋 The rules
 
@@ -124,7 +100,6 @@ public: true
 | `AGENTS002` | The repository has no `CLAUDE.md` |
 | `AGENTS003` | The headings of `AGENTS.md` are the template's |
 | `AGENTS004` | Each section of `AGENTS.md` has the template's text |
-| `AGENTS005` | A public repository's `AGENTS.md` names no other repository of its owner |
 
 Each finding says where the file parts from the template: the heading it
 expected, or the text, from the word where they differ.

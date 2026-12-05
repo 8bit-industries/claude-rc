@@ -1,14 +1,14 @@
 # lint-agents: the template match of lint.sh, in POSIX awk (mawk on a
 # machine, gawk on a runner).
 #
-#   awk -v template=<file> -v repository=<name> -v owner=<owner> -f template.awk AGENTS.md
+#   awk -v template=<file> -v repository=<name> -f template.awk AGENTS.md
 #
 # Holds AGENTS.md to the template and prints each finding as one line,
 # `<line>\t<rule>\t<message>`; prints nothing when it matches.
 #
 # The template is markdown. Before its first line may come, in order: the
 # three-line header a Copy puts on a copied configuration, a front matter
-# between two `---` lines (`public: true` or `false`, `#` comments), and HTML
+# between two `---` lines, which is skipped, and HTML
 # comments, which are skipped wherever they stand on lines of their own.
 #
 # Both files are cut into sections at every `#`, `##` and `###` heading
@@ -22,10 +22,8 @@
 #   - Otherwise the section's text is the template's: `{{name}}` stands for
 #     any text, none included, `{{repository}}` for the repository's name
 #     when it is known, and every run of whitespace counts as one space.
-#   - `public: true`: the file names no repository of the owner but its own.
 #
-# The rules: AGENTS003 a heading, AGENTS004 a section's text, AGENTS005 a
-# repository named in a public one.
+# The rules: AGENTS003 a heading, AGENTS004 a section's text.
 
 # ── helpers ─────────────────────────────────────────────────────────────────
 
@@ -174,7 +172,6 @@ function heading(level, title) {
 # Read whole before the file: its header, front matter and comments left out.
 
 BEGIN {
-  public = "false"
   count = 0
   state = "start"
   number = 0
@@ -187,8 +184,6 @@ BEGIN {
     if (state == "start" && raw == "---") { state = "front"; continue }
     if (state == "front") {
       if (raw == "---") { state = "body"; continue }
-      sub(/#.*/, "", raw)
-      if (raw ~ /^[ \t]*public[ \t]*:/) { sub(/^[ \t]*public[ \t]*:[ \t]*/, "", raw); public = trim(raw) }
       continue
     }
     if (state == "comment") { if (raw ~ /-->[ \t]*$/) state = "body"; continue }
@@ -249,24 +244,5 @@ END {
   }
   if (t > t_count) {
     for (; f <= f_count; f++) finding(f_line[f], "AGENTS003", sprintf("\"%s\" is not in the template", heading(f_level[f], f_title[f])))
-  }
-
-  # A public repository names none of its owner's repositories but itself.
-  # Without an owner that cannot be checked, which is a finding too.
-  if (public == "true" && owner == "") {
-    finding(1, "AGENTS005", "the template says public, but the repository's owner is unknown: it has no origin remote")
-  }
-  if (public == "true" && owner != "") {
-    for (i = 1; i <= last; i++) {
-      line = flines[i]
-      while (match(tolower(line), tolower(owner) "/[a-z0-9._-]+")) {
-        name = substr(line, RSTART + length(owner) + 1, RLENGTH - length(owner) - 1)
-        sub(/\.+$/, "", name)
-        if (tolower(name) != tolower(repository)) {
-          finding(i, "AGENTS005", sprintf("names %s/%s, in a public repository", owner, name))
-        }
-        line = substr(line, RSTART + RLENGTH)
-      }
-    }
   }
 }

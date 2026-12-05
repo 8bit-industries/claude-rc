@@ -121,8 +121,8 @@ ALL=""   # --all: take every candidate instead of showing a list
 interactive() { [[ -t 0 && -t 2 ]]; }
 
 # The questions section of the walkthrough library, copied verbatim from
-# 8bit-industries/skills, docs/agents/walkthrough/base.sh: change it there,
-# then copy it again. --all and update --yes set YES.
+# docs/agents/walkthrough/base.sh of the organisation's agent docs: change it
+# there, then copy it again. --all and update --yes set YES.
 
 # ── questions ─────────────────────────────────────────────────────────────
 # Every question a walkthrough asks, in one look: a ? in bold 8bit purple. A
