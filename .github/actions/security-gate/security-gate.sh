@@ -12,7 +12,7 @@ set -euo pipefail
 # passes in through env:, and the runner's own variables.
 action_path=${GITHUB_ACTION_PATH:?}    # this action's directory
 step_summary=${GITHUB_STEP_SUMMARY:?}  # file the job summary is appended to
-name=${NAME:?}                         # the Feature the gate guards, e.g. bootstrap
+name=${NAME:?}                         # the Component the gate guards, e.g. bootstrap
 needs=${NEEDS:?}                       # toJSON(needs) of the gate job
 detected=${DETECTED?}                  # 'true' or 'false', from detect-changes
 event=${EVENT:?}                       # github.event_name
@@ -25,7 +25,7 @@ export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
 
 # ── title ───────────────────────────────────────────────────────────────────
 # The boxes and summary read SECURITY GATE, the one gate of every
-# Pipeline, followed by the Feature it guards: SECURITY GATE · bootstrap.
+# Pipeline, followed by the Component it guards: SECURITY GATE · bootstrap.
 title="🚧 SECURITY GATE · ${name}"
 
 # ── inputs ──────────────────────────────────────────────────────────────────

@@ -6,8 +6,8 @@
 # security-gate actions, which draw both.
 #
 # box, _WIDE, _TEXT, width_of, emoji, tool_start and tool_end are copied
-# into the 8bit walkthrough library, docs/agents/walkthrough/base.sh in
-# 8bit-industries/skills: a change to them here is copied there too.
+# into the 8bit walkthrough library, docs/agents/walkthrough/base.sh of the
+# organisation's agent docs: a change to them here is copied there too.
 #
 # box <line> <line> <line> [<line> ...]: the box, sized to its longest line,
 # the logo on the left and vertically centred beside the lines, after a
@@ -197,8 +197,11 @@ own_config() {
 }
 
 # pairs <name> <value> ...: the names aligned, each value beside its name,
-# and the marks aligned after the longest first line that carries one. A
-# name is measured in columns, as width_of counts them: `! skipped` is nine.
+# and the marks aligned after the longest first line that carries one.
+# Names and values are measured in columns, as width_of counts them:
+# `! skipped` is nine, `👾 x` four. An emoji drawn with a variation selector
+# (⚙️) counts as one, as width_of counts it, and nothing pads it here: its
+# mark sits a column out where a terminal draws it two wide.
 pairs() {
   local separator=$'\x1f' width=0 wide=0 i name value note line lead first len pad gap
   for ((i = 1; i < $#; i += 2)); do
@@ -211,7 +214,8 @@ pairs() {
       *"$separator"*)
         first=${value%"$separator"*}
         first=${first%%$'\n'*}
-        if [ "${#first}" -gt "$wide" ]; then wide=${#first}; fi
+        len=$(width_of "$first")
+        if [ "$len" -gt "$wide" ]; then wide=$len; fi
         ;;
     esac
   done
@@ -226,7 +230,7 @@ pairs() {
     gap=$((width - $(width_of "$lead")))
     while IFS= read -r line; do
       if [ -n "$note" ]; then
-        len=${#line}
+        len=$(width_of "$line")
         pad=$((wide - len))
         printf '    %s%*s  %s%*s  %s\n' "$lead" "$gap" '' "$line" "$pad" '' "$note"
         note=""

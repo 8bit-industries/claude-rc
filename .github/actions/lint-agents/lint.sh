@@ -3,8 +3,7 @@
 #
 # Holds the AGENTS.md at the root of the repository to the template, the
 # repository's own .github/configs/agent-linter.md when it has one,
-# otherwise the shared default in .github/configs, beside these actions, the
-# public one for a public repository, and
+# otherwise the shared default in .github/configs, beside these actions, and
 # fails on every CLAUDE.md: agents read AGENTS.md. Only the root AGENTS.md
 # is held to the template; one deeper in the tree, such as one a framework
 # writes, is not. The findings go to the Report step as SARIF.
@@ -17,7 +16,6 @@ action_path=${GITHUB_ACTION_PATH:?} # this action's directory
 runner_temp=${RUNNER_TEMP:?}        # the runner's scratch directory
 github_output=${GITHUB_OUTPUT:?}    # file the step's outputs are appended to
 repository=${REPOSITORY-}           # owner/name, as Prepare found it; empty when unknown
-visibility=${VISIBILITY-}           # public, private or internal, as Prepare found it; empty when unknown
 tool=${TOOL:-agent-linter}          # the tool, for the line above its output
 
 # ── helpers ─────────────────────────────────────────────────────────────────
@@ -29,16 +27,9 @@ export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
 
 # ── template ────────────────────────────────────────────────────────────────
 # The repository's own .github/configs/agent-linter.md or, without one, the
-# shared default: agent-linter.public.md for a public repository, and in a
-# Copy, which has no agent-linter.md beside its actions; otherwise
-# agent-linter.md.
+# shared default, the same for a public and a private repository.
 config=.github/configs/agent-linter.md
-if ! own_config agent-linter.md; then
-  config="$action_path/../../configs/agent-linter.md"
-  if [ "$visibility" = public ] || [ ! -f "$config" ]; then
-    config="$action_path/../../configs/agent-linter.public.md"
-  fi
-fi
+if ! own_config agent-linter.md; then config="$action_path/../../configs/agent-linter.md"; fi
 echo "Config: $config"
 
 # ── reports ─────────────────────────────────────────────────────────────────
@@ -76,7 +67,7 @@ if [ -z "$agents" ]; then
   printf 'AGENTS.md\t1\tAGENTS001\tno AGENTS.md at the root of the repository\n' >> "$findings"
 else
   status=0
-  awk -v template="$config" -v repository="${repository#*/}" -v owner="${repository%%/*}" \
+  awk -v template="$config" -v repository="${repository#*/}" \
     -f "$action_path/template.awk" "$agents" > "$reports/template.tsv" || status=$?
   if [ "$status" -ne 0 ]; then tool_end; exit "$status"; fi
   sed 's/^/AGENTS.md\t/' "$reports/template.tsv" >> "$findings"
@@ -100,8 +91,7 @@ jq -R -s '{
         { id: "AGENTS001", shortDescription: { text: "The repository has an AGENTS.md at its root" } },
         { id: "AGENTS002", shortDescription: { text: "The repository has no CLAUDE.md" } },
         { id: "AGENTS003", shortDescription: { text: "The headings of AGENTS.md are the template'"'"'s" } },
-        { id: "AGENTS004", shortDescription: { text: "Each section of AGENTS.md has the template'"'"'s text" } },
-        { id: "AGENTS005", shortDescription: { text: "A public repository'"'"'s AGENTS.md names no other repository of its owner" } }
+        { id: "AGENTS004", shortDescription: { text: "Each section of AGENTS.md has the template'"'"'s text" } }
       ]
     } },
     results: [split("\n")[] | select(length > 0) | split("\t") | {

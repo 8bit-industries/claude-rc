@@ -4,12 +4,9 @@ name: Lint agent files
 description: >-
   Lint the instructions the checkout gives AI coding agents: the AGENTS.md at
   its root is held to a template, the repository's own
-  .github/configs/agent-linter.md or the org default, the public one in a
-  public repository, so every repository
+  .github/configs/agent-linter.md or the org default, so every repository
   gives its agents the same headings in the same order and the same shared
-  text, and a CLAUDE.md anywhere fails, as agents read AGENTS.md. A public
-  repository's template may also forbid naming its owner's other
-  repositories. Only tracked files count, less what default.ignore beside
+  text, and a CLAUDE.md anywhere fails, as agents read AGENTS.md. Only tracked files count, less what default.ignore beside
   this action and the repository's .github/configs/agent-linter.ignore
   match. Fails when the paths hold no AGENTS.md at the root.
 
@@ -33,8 +30,6 @@ runs:
         # Through the environment rather than interpolated into the script,
         # so the input cannot inject shell.
         PATHS: ${{ inputs.paths }}
-        # public, private or internal, which picks the default template.
-        VISIBILITY: ${{ github.event.repository.visibility }}
       run: '"$GITHUB_ACTION_PATH/prepare.sh"'
 
     - name: Lint agent files
@@ -43,7 +38,6 @@ runs:
       env:
         TOOL: ${{ steps.prepare.outputs.tool }}
         REPOSITORY: ${{ steps.prepare.outputs.repository }}
-        VISIBILITY: ${{ steps.prepare.outputs.visibility }}
       run: '"$GITHUB_ACTION_PATH/lint.sh"'
 
     # Annotations, the result box with a link to the job summary, the log

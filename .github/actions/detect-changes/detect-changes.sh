@@ -31,7 +31,7 @@ plural() { if [ "$1" -eq 1 ]; then echo "$1 $2"; else echo "$1 ${2}s"; fi; }
 
 # ── paths ───────────────────────────────────────────────────────────────────
 # Input `paths`, trimmed, each a git glob pathspec. None is an error: the
-# Feature would never count as changed.
+# Component would never count as changed.
 globs=()
 while IFS= read -r line; do
   line="${line#"${line%%[![:space:]]*}"}"

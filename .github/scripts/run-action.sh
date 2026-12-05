@@ -50,7 +50,7 @@ set -euo pipefail
 
 # ── colours and messages ────────────────────────────────────────────────────
 # error() and the colours of the 8bit walkthroughs, copied verbatim from
-# docs/agents/walkthrough/base.sh in 8bit-industries/skills, but for the
+# docs/agents/walkthrough/base.sh of the organisation's agent docs, but for the
 # colours this script does not use: change them there and copy them again.
 # Empty when the output is not a terminal, so logs stay plain.
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
