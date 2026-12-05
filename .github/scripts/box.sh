@@ -5,6 +5,10 @@
 # report.sh, which draws the result box, and by the detect-changes and
 # security-gate actions, which draw both.
 #
+# box, _WIDE, _TEXT, width_of, emoji, tool_start and tool_end are copied
+# into the 8bit walkthrough library, docs/agents/walkthrough/base.sh in
+# 8bit-industries/skills: a change to them here is copied there too.
+#
 # box <line> <line> <line> [<line> ...]: the box, sized to its longest line,
 # the logo on the left and vertically centred beside the lines, after a
 # blank line that sets it apart from what came before.
@@ -57,31 +61,49 @@ box() {
   printf '╰%s╯\n' "${rule// /─}"
 }
 
+# _WIDE: the characters below U+1F000 a terminal always draws as an emoji,
+# two columns wide (Unicode's Emoji_Presentation), such as ✅ ❌ ⭐ ⌛.
+_WIDE="⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕"
+# _TEXT: the characters from U+1F000 a terminal draws as text unless a
+# variation selector follows (🕹️ 🛡️ 🗂️); any other from there is always an emoji.
+_TEXT="🅰🅱🅾🅿🈂🈷🌡🌤🌥🌦🌧🌨🌩🌪🌫🌬🌶🍽🎖🎗🎙🎚🎛🎞🎟🏋🏌🏍🏎🏔🏕🏖🏗🏘🏙🏚🏛🏜🏝🏞🏟🏳🏵🏷🐿👁📽🕉🕊🕯🕰🕳🕴🕵🕶🕷🕸🕹🖇🖊🖋🖌🖍🖐🖥🖨🖱🖲🖼🗂🗃🗄🗑🗒🗓🗜🗝🗞🗡🗣🗨🗯🗳🗺🛋🛍🛎🛏🛠🛡🛢🛣🛤🛥🛩🛰🛳"
+
 # width_of <text>: how many columns the text takes in a terminal. An emoji
-# (U+1F000 and up, such as the one before each title) takes two, as does a
-# character a variation selector turns into one (⚙️); a zero-width joiner
-# takes none, anything else one. An emoji drawn with a variation selector
-# (🕵️ 🕸️ 🕹️ ⚙️) is two columns in most terminals but one in some: on a
-# terminal box places its right border by column, so that one stays
-# straight; in a log the line is a column short there.
+# (U+1F000 and up, or one of _WIDE) takes two; a character a variation
+# selector draws as an emoji (⏲️ ⚙️ 🕹️) takes one, as some terminals draw it
+# one column wide and others two: emoji pads it to two either way. A
+# zero-width joiner takes none, anything else one.
 width_of() {
-  local text=$1 i code n=0 last=0
+  local text=$1 i c code n=0 last=0
   for ((i = 0; i < ${#text}; i++)); do
-    printf -v code '%d' "'${text:i:1}"
-    if [ "$code" -ge 126976 ]; then
-      n=$((n + 2)) last=2
-    elif [ "$code" -eq 65039 ]; then
-      # A variation selector draws the character before it as an emoji, two
-      # columns wide (⚙️ is ⚙ with one).
-      if [ "$last" -eq 1 ]; then n=$((n + 1)); fi
+    c=${text:i:1}
+    printf -v code '%d' "'$c"
+    if [ "$code" -eq 65039 ]; then
+      # After one of _TEXT, the selector marks a text character: one
+      # column, like the others.
+      if [ "$last" -eq 2 ]; then n=$((n - 1)); fi
       last=0
     elif [ "$code" -eq 8205 ]; then
       last=0
+    elif [ "$code" -ge 126976 ]; then
+      n=$((n + 2)) last=3
+      if [[ $_TEXT == *"$c"* ]]; then last=2; fi
+    elif [ "$code" -ge 8986 ] && [[ $_WIDE == *"$c"* ]]; then
+      # From U+231A (⌚) only: below it, and in a C locale where c is one
+      # byte, nothing is one of _WIDE.
+      n=$((n + 2)) last=3
     else
       n=$((n + 1)) last=1
     fi
   done
   printf '%s' "$n"
+}
+
+# emoji "⏲️": the emoji, two columns wide in every terminal. One drawn with a
+# variation selector, or any other text character, gets a space after it, so
+# the text after it lines up whichever width the terminal draws it.
+emoji() {
+  if [ "$(width_of "$1")" -ge 2 ]; then printf '%s' "$1"; else printf '%s ' "$1"; fi
 }
 
 # tool_start <tool>: a line opening the tool's own output, after a blank
@@ -176,7 +198,7 @@ own_config() {
 
 # pairs <name> <value> ...: the names aligned, each value beside its name,
 # and the marks aligned after the longest first line that carries one. A
-# name is measured in columns, as width_of counts them: `⚠️ skipped` is ten.
+# name is measured in columns, as width_of counts them: `! skipped` is nine.
 pairs() {
   local separator=$'\x1f' width=0 wide=0 i name value note line lead first len pad gap
   for ((i = 1; i < $#; i += 2)); do

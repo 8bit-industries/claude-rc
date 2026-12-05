@@ -76,7 +76,7 @@ if [ -z "$base" ]; then against="nothing: ${nothing}"; fi
 # ── heading ─────────────────────────────────────────────────────────────────
 # The 8bit industries box and the parameters and info under it; the blank
 # line after them is the one before the line that opens the diff.
-box "8bit industries" "🕵️ CHANGE DETECTOR" "git diff ${parent} ${head} · $(plural "${#globs[@]}" path)"
+box "👾 8bit industries" "$(emoji "🕵️") CHANGE DETECTOR" "git diff ${parent} ${head} · $(plural "${#globs[@]}" path)"
 inputs paths "$(printf '%s\n' "${globs[@]}")"
 info event "$event" branch "$branch" commit "$compared" against "$against"
 
@@ -112,7 +112,7 @@ echo "detected=${changed}" >> "$github_output"
 # ── result box ──────────────────────────────────────────────────────────────
 # Changed or not and why, then the changed files, one per line.
 if [ "$changed" = true ]; then mark="●" state="changed"; else mark="○" state="unchanged"; fi
-box "8bit industries" "🕵️ CHANGE DETECTOR" "${mark} ${state} · ${what}"
+box "👾 8bit industries" "$(emoji "🕵️") CHANGE DETECTOR" "$(emoji "$mark") ${state} · ${what}"
 if [ "${#files[@]}" -gt 0 ]; then
   echo
   printf '  %s\n' "${files[@]}"

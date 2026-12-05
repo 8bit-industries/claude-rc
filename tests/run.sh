@@ -21,22 +21,26 @@ here=$(cd "$(dirname "$0")" && pwd)
 # Empty when the output is not a terminal, so logs stay plain.
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
   BOLD=$(tput bold) DIM=$(tput dim) RESET=$(tput sgr0)
-  BLUE=$(tput setaf 4) GREEN=$(tput setaf 2)
+  GREEN=$(tput setaf 2)
   # A warning in bold amber (bold yellow without 256 colours), an error in
   # bold red.
-  if (( "$(tput colors)" >= 256 )); then AMBER="$BOLD$(tput setaf 214)"; else AMBER="$BOLD$(tput setaf 3)"; fi
+  if (( "$(tput colors)" >= 256 )); then
+    AMBER="$BOLD$(tput setaf 214)"
+  else
+    AMBER="$BOLD$(tput setaf 3)"
+  fi
   ERROR=$BOLD$(tput setaf 1)
 else
-  BOLD="" DIM="" RESET="" BLUE="" GREEN="" AMBER="" ERROR=""
+  BOLD="" DIM="" RESET="" GREEN="" AMBER="" ERROR=""
 fi
 
 # error goes to stderr, so it is in colour only when stderr is a terminal too.
-error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s✗ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 
 # This script's own: note and warn on stderr, next to error, and like error in
 # colour only when stderr is a terminal too.
 note_err() { local c=""; if [[ -t 2 ]]; then c=$DIM; fi; printf '  %s%s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
-warn_err() { local c=""; if [[ -t 2 ]]; then c=$AMBER; fi; printf '  %s⚠️  %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+warn_err() { local c=""; if [[ -t 2 ]]; then c=$AMBER; fi; printf '  %s! %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 
 # ── bats ────────────────────────────────────────────────────────────────────
 # Missing is an error that says how to get it. Another version than the

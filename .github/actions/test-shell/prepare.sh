@@ -95,7 +95,7 @@ timeout=$((10#$timeout))
 
 # ── heading ─────────────────────────────────────────────────────────────────
 # The 8bit industries box, the inputs under it, and a blank line.
-box "8bit industries" "🐚 SHELL TESTER" "bats ${bats_version} · ${testing}"
+box "👾 8bit industries" "$(emoji "🐚") SHELL TESTER" "bats ${bats_version} · ${testing}"
 inputs paths "$(mark_default "$(printf '%s\n' "${paths[@]}")" "$default_paths")" \
   timeout "$(mark_default "$timeout" "$default_timeout")"
 echo # a blank line closes the heading

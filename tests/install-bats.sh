@@ -28,18 +28,22 @@ github_path=${GITHUB_PATH-}    # file whose lines later steps get on their PATH;
 # Empty when the output is not a terminal, so logs stay plain.
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
   BOLD=$(tput bold) DIM=$(tput dim) RESET=$(tput sgr0)
-  BLUE=$(tput setaf 4) GREEN=$(tput setaf 2)
+  GREEN=$(tput setaf 2)
   # A warning in bold amber (bold yellow without 256 colours), an error in
   # bold red.
-  if (( "$(tput colors)" >= 256 )); then AMBER="$BOLD$(tput setaf 214)"; else AMBER="$BOLD$(tput setaf 3)"; fi
+  if (( "$(tput colors)" >= 256 )); then
+    AMBER="$BOLD$(tput setaf 214)"
+  else
+    AMBER="$BOLD$(tput setaf 3)"
+  fi
   ERROR=$BOLD$(tput setaf 1)
 else
-  BOLD="" DIM="" RESET="" BLUE="" GREEN="" AMBER="" ERROR=""
+  BOLD="" DIM="" RESET="" GREEN="" AMBER="" ERROR=""
 fi
 
-warn()  { printf '  %s⚠️  %s%s\n' "$AMBER" "$1" "$RESET"; }
+warn()  { printf '  %s! %s%s\n' "$AMBER" "$1" "$RESET"; }
 # error goes to stderr, so it is in colour only when stderr is a terminal too.
-error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s✗ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 
 die() { error "$1"; exit 1; }
 

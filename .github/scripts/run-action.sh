@@ -33,8 +33,8 @@
 #
 # A step's output is shown with GitHub's workflow commands turned into
 # terminal lines, as the 8bit walkthroughs print theirs:
-# `::error file=F,line=L::message` becomes `❌ F:L  message` in bold red, a
-# warning `⚠️  F:L  message` in bold amber, a notice `ℹ️  message` dim; a
+# `::error file=F,line=L::message` becomes `✗ F:L  message` in bold red, a
+# warning `! F:L  message` in bold amber, a notice `ℹ message` with a bold mark; a
 # group (an Install step's) is framed as a tool's output is, `::group::Title`
 # as a blank line and `── Title ───…`, `::endgroup::` as the line below it;
 # `::add-mask::` goes; an annotation's title, a scan's rule, comes before its
@@ -54,20 +54,20 @@ set -euo pipefail
 # colours this script does not use: change them there and copy them again.
 # Empty when the output is not a terminal, so logs stay plain.
 if [[ -t 1 ]] && command -v tput >/dev/null 2>&1 && (( $(tput colors 2>/dev/null || echo 0) >= 8 )); then
-  BOLD=$(tput bold) DIM=$(tput dim) RESET=$(tput sgr0)
+  BOLD=$(tput bold) RESET=$(tput sgr0)
   # A warning in bold amber (bold yellow without 256 colours), an error in
   # bold red.
   if (( "$(tput colors)" >= 256 )); then AMBER="$BOLD$(tput setaf 214)"; else AMBER="$BOLD$(tput setaf 3)"; fi
   ERROR=$BOLD$(tput setaf 1)
 else
-  BOLD="" DIM="" RESET="" AMBER="" ERROR=""
+  BOLD="" RESET="" AMBER="" ERROR=""
 fi
 
 # None with NO_COLOR either.
-if [ -n "${NO_COLOR-}" ]; then BOLD="" DIM="" RESET="" AMBER="" ERROR=""; fi
+if [ -n "${NO_COLOR-}" ]; then BOLD="" RESET="" AMBER="" ERROR=""; fi
 
 # error goes to stderr, so it is in colour only when stderr is a terminal too.
-error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s❌ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
+error() { local c=""; if [[ -t 2 ]]; then c=$ERROR; fi; printf '  %s✗ %s%s\n' "$c" "$1" "${c:+$RESET}" >&2; }
 
 die() { error "run-action: $1"; exit 2; }
 usage="usage: $0 <action> [--env NAME=VALUE]... [--paths-from-args] [<file>...] | --check <action>"
@@ -243,11 +243,11 @@ if [ -n "$index" ]; then export GIT_INDEX_FILE=$index; fi
 # ── workflow commands ───────────────────────────────────────────────────────
 # show <report>: a step's output, its workflow commands turned into terminal
 # lines; with `true`, the Report step's summary link is dropped too.
-# The colours of the walkthroughs' error, warn and note lines.
-colours="$ERROR"$'\t'"$AMBER"$'\t'"$DIM"$'\t'"$RESET"
+# The colours of the walkthroughs' error, warn and notice lines.
+colours="$ERROR"$'\t'"$AMBER"$'\t'"$BOLD"$'\t'"$RESET"
 show() {
   awk -v report="$1" -v colours="$colours" -v width="$show_width" '
-    BEGIN { split(colours, c, "\t"); red = c[1]; amber = c[2]; dim = c[3]; off = c[4] }
+    BEGIN { split(colours, c, "\t"); red = c[1]; amber = c[2]; bold = c[3]; off = c[4] }
     # Workflow-command escapes: % CR LF in a message, and : , in a property.
     function data(s) { gsub(/%0D/, "", s); gsub(/%0A/, " ", s); gsub(/%25/, "%", s); return s }
     function prop(s) { gsub(/%3A/, ":", s); gsub(/%2C/, ",", s); return data(s) }
@@ -263,11 +263,15 @@ show() {
       message = data(substr(rest, 3))
       where = ("file" in p) ? p["file"] (("line" in p) ? ":" p["line"] : "") "  " : ""
       title = ("title" in p) ? p["title"] "  " : ""
-      # As error and warn of the walkthroughs print a line; a notice dim, as
-      # note does, with a mark of its own.
-      mark = level == "error" ? "❌ " : level == "warning" ? "⚠️  " : "ℹ️  "
-      colour = level == "error" ? red : level == "warning" ? amber : dim
-      printf "  %s%s%s%s%s%s\n", colour, mark, title, where, message, off
+      # As error, warn and notice of the walkthroughs print a line: a notice
+      # with its mark in bold and the text plain.
+      if (level == "error" || level == "warning") {
+        mark = level == "error" ? "✗ " : "! "
+        colour = level == "error" ? red : amber
+        printf "  %s%s%s%s%s%s\n", colour, mark, title, where, message, off
+      } else {
+        printf "  %sℹ%s %s%s%s\n", bold, off, title, where, message
+      }
       next
     }
     # rule(text): `── text ` and as many ─ as make it as wide as the lines of
