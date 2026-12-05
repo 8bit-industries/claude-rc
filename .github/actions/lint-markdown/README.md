@@ -61,7 +61,7 @@ own first:
   info:
     config      .github/configs/markdown-linter.yaml    (org default)
     exclusions  .github/configs/markdown-linter.ignore  (added to the org default)
-    ⚠️ skipped  9 files: **/AGENTS.md, docs/adr/**, docs/notes/**
+    ! skipped   9 files: **/AGENTS.md, docs/adr/**, docs/notes/**
 ```
 
 ## 🎨 The 8bit style's rules

@@ -94,7 +94,7 @@ exclusions "$action_path/default.ignore" .github/configs/agent-linter.ignore \
 # The 8bit industries box, the inputs, the configuration, the repository,
 # the repository's own .ignore when it has one and what the exclusions
 # skipped, and a blank line.
-box "8bit industries" "🤖 AGENT LINTER" "agent-linter · ${linting}"
+box "👾 8bit industries" "$(emoji "🤖") AGENT LINTER" "agent-linter · ${linting}"
 inputs paths "$(mark_default "$(tr '\0' '\n' < "$paths")" "$default_paths")"
 info config "$config_info" repository "${repository:-unknown (no origin remote)}" \
   visibility "${visibility:-unknown}" "${exclusions_info[@]}"
