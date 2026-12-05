@@ -631,12 +631,11 @@ summary() {
 # what is left to do by hand, then what to do next.
 finish() {
   local result s
-  # The ✓ is padded like an emoji, so its text lines up with the line above.
-  result="$(emoji "✓") done · ${#STAGES[@]} stages"
+  # The screen's name, as a stage box names its stage, and the counts beside it.
+  result="📋 Summary · ${#STAGES[@]} stages"
   _clear
   if (( ${#SKIPPED[@]} )); then result="$result · ${#SKIPPED[@]} left to do"; fi
   box "👾 8bit industries" "$(emoji "$EMOJI") $NAME" "$result"
-  heading "📋 Summary"
   summary
   if (( ${#SKIPPED[@]} )); then
     printf '\n'; warn "Left to do:"

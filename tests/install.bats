@@ -21,7 +21,7 @@ upstream() {
   [[ ! -e "$HOME/.config/claude-rc" ]] || fail "a config was created"
   # Every screen, with what --yes took, and no question waiting.
   has "Links · stage 2/2"
-  has "✓  done · 2 stages"
+  has "📋 Summary · 2 stages"
   grep -qE "^  claude-rc +→ ~/.local/bin/claude-rc$" <<< "$output" || fail "no summary line for claude-rc"
   run "$REPO_ROOT/install.sh" -y < /dev/null
   status_is 0
@@ -52,7 +52,7 @@ upstream() {
   has "CLAUDE-RC INSTALLER"
   has "Location · stage 2/4"
   has "cloned claude-rc → ~/.local/share/claude-rc"
-  has "✓  done · 4 stages"
+  has "📋 Summary · 4 stages"
   [[ -f "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "not cloned to ~/.local/share/claude-rc"
   [[ "$(readlink "$HOME/.local/bin/claude-rc")" == "$HOME/.local/share/claude-rc/src/claude-rc" ]] || fail "claude-rc not linked"
   has "claude-rc install"
