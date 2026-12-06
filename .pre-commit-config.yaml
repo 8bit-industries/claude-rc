@@ -3,7 +3,7 @@
 # commit.
 repos:
   - repo: https://github.com/8bit-industries/actions
-    rev: 0ef15d3faf3c617e412da2f7887067df97e7da0e
+    rev: a49529e456ef21da143f1c60f8f579aceb3059fa
     hooks:
       - id: scan-workflows
       - id: scan-dependencies
