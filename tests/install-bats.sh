@@ -22,8 +22,8 @@ bats_commit=${BATS_COMMIT-}    # the commit of that release; read from test-shel
 github_path=${GITHUB_PATH-}    # file whose lines later steps get on their PATH; unset on a machine
 
 # shellcheck disable=SC2034  # the colours are copied whole, used or not
-# Copied verbatim from docs/agents/walkthrough/base.sh of the organisation's
-# agent docs, down to error(): its colours and the helpers used here. Copy
+# Copied verbatim from src/skills/walkthrough/base.sh of the organisation's
+# skills, down to error(): its colours and the helpers used here. Copy
 # again, never edit.
 # ── colours and messages ──────────────────────────────────────────────────
 # Empty when the output is not a terminal, so logs stay plain.

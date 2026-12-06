@@ -10,7 +10,7 @@
 external-sources=true
 source-path=SCRIPTDIR
 
-# install.sh's top half is the wizard template's library, kept byte for byte,
+# install.sh's top half is the walkthrough library, kept byte for byte,
 # so its lines can't carry a directive. SC1087 misreads its
 # `$e[Enter keeps current]` (a variable, then text) as an array index.
 disable=SC1087
