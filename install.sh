@@ -1,15 +1,13 @@
 #!/usr/bin/env bash
 #
 # An 8bit walkthrough: takes a person through a procedure, one screen per
-# stage. Based on Matt Pocock's wizard template (MIT):
-# https://github.com/mattpocock/skills/tree/main/skills/engineering/wizard
+# stage.
 #
 # Everything above the "STEPS" marker is the walkthrough library of 8bit
-# industries, a verbatim copy of docs/agents/walkthrough/base.sh of the
-# organisation's agent docs, which the global agent instructions point to.
-# Never edit it in a walkthrough: change it at its source, then copy it again
-# into every walkthrough. The script's own settings and stages go below the
-# marker.
+# industries, a verbatim copy of src/skills/walkthrough/base.sh of the
+# organisation's skills. Never edit it in a walkthrough: change it at its
+# source, then copy it again into every walkthrough. The script's own
+# settings and stages go below the marker.
 
 set -euo pipefail
 
